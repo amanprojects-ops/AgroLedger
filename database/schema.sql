@@ -1,0 +1,195 @@
+-- ============================================================================
+-- AgroLedger - Multi-Business SaaS MySQL Schema (Phase 2 Ready)
+-- Engine: InnoDB | Charset: utf8mb4
+-- Every operational table is tenant-isolated via business_id.
+-- ============================================================================
+
+CREATE DATABASE IF NOT EXISTS `agroledger`
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE `agroledger`;
+
+-- 1. SaaS Tenant Businesses
+CREATE TABLE IF NOT EXISTS `businesses` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_code` VARCHAR(32) NOT NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `owner_name` VARCHAR(120) NOT NULL,
+  `phone` VARCHAR(20) NOT NULL,
+  `district` VARCHAR(100) DEFAULT 'Saharsa',
+  `plan_tier` ENUM('starter', 'pro', 'enterprise') NOT NULL DEFAULT 'starter',
+  `status` ENUM('active', 'suspended', 'trial') NOT NULL DEFAULT 'active',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_businesses_code` (`business_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2. Users (Owners, Managers, Tractor Drivers per Business)
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `phone` VARCHAR(20) NOT NULL,
+  `email` VARCHAR(150) DEFAULT NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `role` ENUM('owner', 'manager', 'driver') NOT NULL DEFAULT 'owner',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_users_business_phone` (`business_id`, `phone`),
+  CONSTRAINT `fk_users_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 3. Customers (Farmers / Clients)
+CREATE TABLE IF NOT EXISTS `customers` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `phone` VARCHAR(20) DEFAULT NULL,
+  `village` VARCHAR(150) DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_customers_business_name` (`business_id`, `name`),
+  CONSTRAINT `fk_customers_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4. Work Types (Rotavator, Cultivator, etc.)
+CREATE TABLE IF NOT EXISTS `work_types` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `machine_name` VARCHAR(100) NOT NULL,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_work_types_business` (`business_id`),
+  CONSTRAINT `fk_work_types_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. Work Rates (Chas / Samar / Chowki rates per Katha)
+CREATE TABLE IF NOT EXISTS `work_rates` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `work_type_id` BIGINT UNSIGNED NOT NULL,
+  `operation_name` VARCHAR(100) NOT NULL,
+  `rate_per_katha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_work_rates_business` (`business_id`, `work_type_id`),
+  CONSTRAINT `fk_work_rates_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_work_rates_type` FOREIGN KEY (`work_type_id`) REFERENCES `work_types` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Land Measurements (Saharsa Units: Bigha, Katha, Dhur -> Decimal)
+CREATE TABLE IF NOT EXISTS `land_measurements` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `customer_id` BIGINT UNSIGNED DEFAULT NULL,
+  `plot_label` VARCHAR(120) DEFAULT NULL,
+  `bigha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `katha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `dhur` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `total_katha` DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+  `total_decimal` DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_land_business_customer` (`business_id`, `customer_id`),
+  CONSTRAINT `fk_land_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_land_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7. Daily Work Records
+CREATE TABLE IF NOT EXISTS `work_records` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `customer_id` BIGINT UNSIGNED NOT NULL,
+  `work_rate_id` BIGINT UNSIGNED DEFAULT NULL,
+  `land_measurement_id` BIGINT UNSIGNED DEFAULT NULL,
+  `work_date` DATE NOT NULL,
+  `work_summary` VARCHAR(150) NOT NULL,
+  `total_katha` DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+  `rate_per_katha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `expected_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `paid_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `due_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `note` TEXT DEFAULT NULL,
+  `created_by` BIGINT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_work_business_date` (`business_id`, `work_date`),
+  KEY `idx_work_business_customer` (`business_id`, `customer_id`),
+  CONSTRAINT `fk_work_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_work_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_work_rate` FOREIGN KEY (`work_rate_id`) REFERENCES `work_rates` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_work_land` FOREIGN KEY (`land_measurement_id`) REFERENCES `land_measurements` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 8. Expenses (Tractor, Driver, Other)
+CREATE TABLE IF NOT EXISTS `expenses` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `expense_date` DATE NOT NULL,
+  `category` ENUM('tractor', 'driver', 'other') NOT NULL DEFAULT 'tractor',
+  `title` VARCHAR(150) NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `note` TEXT DEFAULT NULL,
+  `created_by` BIGINT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_expenses_business_date` (`business_id`, `expense_date`),
+  CONSTRAINT `fk_expenses_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9. Payments (Normal Customer Payments & Due Recovery)
+CREATE TABLE IF NOT EXISTS `payments` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `customer_id` BIGINT UNSIGNED NOT NULL,
+  `work_record_id` BIGINT UNSIGNED DEFAULT NULL,
+  `payment_date` DATE NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `payment_mode` ENUM('cash', 'upi', 'bank', 'other') NOT NULL DEFAULT 'cash',
+  `note` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_payments_business_date` (`business_id`, `payment_date`),
+  CONSTRAINT `fk_payments_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_payments_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_payments_work` FOREIGN KEY (`work_record_id`) REFERENCES `work_records` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 10. Advances (Separate Tracking from Normal Payments)
+CREATE TABLE IF NOT EXISTS `advances` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `customer_id` BIGINT UNSIGNED NOT NULL,
+  `advance_date` DATE NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `adjusted_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `note` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_advances_business_customer` (`business_id`, `customer_id`),
+  CONSTRAINT `fk_advances_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_advances_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11. Tenant Settings (Business Configuration & Measurement Preferences)
+CREATE TABLE IF NOT EXISTS `settings` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `setting_key` VARCHAR(100) NOT NULL,
+  `setting_value` TEXT DEFAULT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_settings_business_key` (`business_id`, `setting_key`),
+  CONSTRAINT `fk_settings_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
