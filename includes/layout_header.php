@@ -5,11 +5,15 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/auth.php';
+
 $pageTitle = $pageTitle ?? AGRO_APP_NAME;
 $activePage = $activePage ?? 'dashboard';
 $business = current_business();
 $allBusinesses = demo_businesses();
 $dbStatus = agro_db_status();
+$authUser = auth_user();
+$flash = flash_get();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -43,24 +47,47 @@ $dbStatus = agro_db_status();
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <form method="get" action="index.php" class="d-none d-md-flex align-items-center gap-2">
-                    <select name="business_id" class="form-select form-select-sm agro-tenant-select" onchange="this.form.submit()" aria-label="Switch Business Tenant">
-                        <?php foreach ($allBusinesses as $tenant): ?>
-                            <option value="<?= (int) $tenant['id'] ?>" <?= $tenant['id'] === $business['id'] ? 'selected' : '' ?>>
-                                <?= e($tenant['name']) ?> (<?= e($tenant['code']) ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </form>
+                <?php if (!$authUser): ?>
+                    <form method="get" action="index.php" class="d-none d-md-flex align-items-center gap-2">
+                        <select name="business_id" class="form-select form-select-sm agro-tenant-select" onchange="this.form.submit()" aria-label="Switch Business Tenant">
+                            <?php foreach ($allBusinesses as $tenant): ?>
+                                <option value="<?= (int) $tenant['id'] ?>" <?= $tenant['id'] === $business['id'] ? 'selected' : '' ?>>
+                                    <?= e($tenant['name']) ?> (<?= e($tenant['code']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </form>
+                <?php else: ?>
+                    <span class="d-none d-md-inline-flex align-items-center gap-1 small text-dark bg-light border rounded-pill px-2 py-1">
+                        <i class="bi bi-person-circle text-success"></i>
+                        <span class="fw-medium"><?= e((string) $authUser['name']) ?></span>
+                        <span class="text-muted">(<?= e(ucfirst((string) $authUser['role'])) ?>)</span>
+                    </span>
+                <?php endif; ?>
 
                 <span class="badge rounded-pill <?= $dbStatus['connected'] ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis' ?> border px-2 py-1" title="MySQL Connection Status">
-                    <i class="bi bi-database me-1"></i><?= $dbStatus['connected'] ? 'MySQL Ready' : 'Preview Mode' ?>
+                    <i class="bi bi-database me-1"></i><?= $dbStatus['connected'] ? 'MySQL Online' : 'Preview Mode' ?>
                 </span>
 
-                <a href="login.php" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-box-arrow-in-right me-1"></i>Login
-                </a>
+                <?php if ($authUser): ?>
+                    <form method="post" action="logout.php" class="m-0">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-box-arrow-right me-1"></i>Logout
+                        </button>
+                    </form>
+                <?php else: ?>
+                    <a href="login.php" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Login
+                    </a>
+                <?php endif; ?>
             </div>
         </header>
 
         <main class="agro-content">
+            <?php if ($flash): ?>
+                <div class="alert alert-<?= e($flash['type']) ?> alert-dismissible fade show py-2 small mb-3" role="alert">
+                    <?= e($flash['message']) ?>
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            <?php endif; ?>
