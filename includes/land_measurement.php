@@ -20,8 +20,11 @@ const DECIMAL_PER_DHUR = 0.25;
  */
 function land_to_katha(float $bigha, float $katha, float $dhur): float
 {
+    $bigha = max(0.0, $bigha);
+    $katha = max(0.0, $katha);
+    $dhur = max(0.0, $dhur);
     $total = ($bigha * KATHA_PER_BIGHA) + $katha + ($dhur / DHUR_PER_KATHA);
-    return round(max(0.0, $total), 4);
+    return round($total, 4);
 }
 
 /**
