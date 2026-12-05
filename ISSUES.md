@@ -164,3 +164,28 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Built `settings.php` with Business Details, Land Measurement configuration, Change Password, and Backup Snapshot Inventory (Create, Download, Restore, Delete).
 3. Wired `settings.php` into sidebar navigation (`includes/helpers.php`) and added Bearer-authenticated `api/v1/settings.php`.
 4. Added comprehensive validation, security, and backup/restore tests in `tests/phase6_test.php`, and fixed per-unit non-negative clamping in `land_to_katha()`.
+
+---
+
+## [ISSUE-007] Phase 7: Android Integration — Offline Sync REST APIs & Native Kotlin Compose App
+- **Status:** `RESOLVED`
+- **Module:** Sync Backend (`includes/services/sync_service.php`, `api/v1/dashboard.php`, `api/v1/sync.php`, `api/v1/auth/logout.php`), Android App (`android/`)
+- **Severity:** High (Cross-Platform Mobile Companion)
+- **Files Created / Modified:**
+  - `includes/services/sync_service.php`, `includes/auth.php`
+  - `api/v1/dashboard.php`, `api/v1/sync.php`, `api/v1/auth/logout.php`
+  - `.htaccess`, `.gitignore`, `.github/workflows/release.yml`
+  - `android/**` (Gradle build scripts, `AndroidManifest.xml`, `SaharsaCalculator`, `AgroApiClient`, `OfflineSyncStore`, Material 3 Compose `LoginScreen` & `DashboardScreen`, `SaharsaCalculatorTest`)
+  - `tests/phase7_test.php`
+
+### Problem Statement
+1. The Android companion app needed unified mobile endpoints for dashboard bundles, offline-first batch push/pull synchronization, and Bearer token revocation.
+2. Field operators needed an Android app sharing the exact Saharsa measurement logic and capable of queuing work entries offline without internet.
+
+### Root Cause
+- Backend lacked consolidated mobile sync endpoints and Kotlin/Compose Android project structure.
+
+### Resolution
+1. Implemented `sync_service.php` (`sync_pull_snapshot()`, `sync_push_batch()`), `api/v1/dashboard.php`, `api/v1/sync.php`, and `api/v1/auth/logout.php` with `api_revoke_token()`.
+2. Scaffolded Native Android (Kotlin + Material 3 Jetpack Compose) app in `android/` featuring `AgroApiClient`, SQLite-backed `OfflineSyncStore`, `SaharsaCalculator` (with JUnit tests), and Light Professional `LoginScreen` + `DashboardScreen`.
+3. Updated `.htaccess` to block direct HTTP access to `android/`, updated `.gitignore`, guarded CI APK build on `gradle-wrapper.jar` presence, and verified sync + token revocation in `tests/phase7_test.php`.
