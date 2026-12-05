@@ -1,8 +1,30 @@
 # AgroLedger Changelog
 
+## [v0.3.0] - 2026-12-05 (New Feature)
+- Phase 3 Core Management: Customers, Daily Work, Land Measurement, Rate Master
+
+### Changes since v0.2.0
+- feat: add work_history.php (f3442a3)
+- feat: add work.php (07d5d6a)
+- test: add tests/phase3_test.php (5243211)
+- feat: add rates.php (be77495)
+- feat(core): add includes/services/work_service.php (bae9a17)
+- feat(core): add includes/services/rate_service.php (5dd580b)
+- feat(core): add includes/services/customer_service.php (5ac6a75)
+- feat(core): add includes/api_bootstrap.php (53557bb)
+- feat: add customers.php (ccd9dd2)
+- feat(api): add api/v1/works.php (80fe0d5)
+- feat(api): add api/v1/rates.php (661e514)
+- feat(api): add api/v1/customers.php (baf2759)
+- feat: update index.php (246d787)
+- feat(core): update includes/helpers.php (5fefbd9)
+- feat(core): update includes/auth.php (8e3ef7d)
+- feat(ui): update assets/js/app.js (23489eb)
+- docs: update ISSUES.md (a05eb8d)
+- chore(scripts): update scripts/auto_version.bat (4194468)
+
 ## [v0.2.0] - 2026-12-05 (New Feature)
 - Phase 2 Database, Web Installer, Security 
-
 ### Changes since v0.1.0
 - test: add tests/auth_test.php (3f8fd2e)
 - feat: add register.php (d846645)
@@ -24,7 +46,6 @@
 - docs: update ISSUES.md (cc485c8)
 - chore(git): update .gitignore (37fdf0e)
 - chore(scripts): update scripts/auto_version.bat (0b0562b)
-
 ## [v0.1.0] - 2026-12-05 (Initial Release)
 - Initial AgroLedger foundation, git automation, and Phase 1 UI
 ### Included Commits
