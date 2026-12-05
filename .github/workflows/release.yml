@@ -50,7 +50,7 @@ jobs:
 
   build-android-apk:
     runs-on: ubuntu-latest
-    if: hashFiles('android/gradlew') != ''
+    if: hashFiles('android/gradlew') != '' && hashFiles('android/gradle/wrapper/gradle-wrapper.jar') != ''
 
     steps:
       - name: Checkout Code
