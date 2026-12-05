@@ -87,3 +87,30 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Built `customers.php` (CRUD + Customer Hisab ledger view), `rates.php` (Machine Types & per-Katha Rate Master CRUD), `work.php` (Daily Work entry/edit with live Saharsa Bigha/Katha/Dhur calculator and inline customer creation), and `work_history.php` (date/customer/due filters + edit/delete).
 3. Updated `index.php` to display live MySQL KPIs (`today_work`, `today_expense`, `total_due`, `advance_balance`) and recent work records, and added Bearer-authenticated REST API endpoints (`api/v1/customers.php`, `api/v1/rates.php`, `api/v1/works.php`) via shared `includes/api_bootstrap.php`.
 4. Verified all workflows in `tests/phase3_test.php` including cross-tenant isolation and edit/delete accounting integrity.
+
+---
+
+## [ISSUE-004] Phase 4: Accounts — Expenses, Payments, Separate Advance & Due List
+- **Status:** `RESOLVED`
+- **Module:** Services (`includes/services/expense_service.php`, `payment_service.php`), UI (`expenses.php`, `payments.php`, `due_list.php`, `index.php`), REST API (`api/v1/expenses.php`, `api/v1/payments.php`)
+- **Severity:** High (Accounting & Cash-Flow Integrity)
+- **Files Created / Modified:**
+  - `includes/services/expense_service.php`, `includes/services/payment_service.php`
+  - `includes/helpers.php`, `index.php`, `assets/js/app.js`
+  - `expenses.php`, `payments.php`, `due_list.php`
+  - `api/v1/expenses.php`, `api/v1/payments.php`
+  - `tests/phase4_test.php`
+
+### Problem Statement
+1. Tractor, Driver, and Other expenses lacked CRUD management, date/category filters, and live Chart.js integration.
+2. Normal due recovery payments and customer Advance balances needed to be tracked separately while supporting atomic Advance-to-Due adjustments.
+3. Operators needed a dedicated Due List (`बकाया सूची`) sorted by highest outstanding balance with one-click payment collection.
+
+### Root Cause
+- Phase 3 implemented work records and customer Hisab views, leaving expense tracking, due recovery, and advance adjustment modules unimplemented.
+
+### Resolution
+1. Built `expense_service.php` (Tractor/Driver/Other CRUD, category summary, and 7-day Income vs Expense Chart.js series) and `expenses.php`.
+2. Built `payment_service.php` (normal payment collection, spot-payment deletion guard, separate `advances` recording, FIFO transactional `advance_adjust_against_due()`, and `due_list_customers()`) along with `payments.php` and `due_list.php`.
+3. Wired live 7-day Income vs Expense data into `index.php` + `assets/js/app.js`, updated sidebar links in `includes/helpers.php`, and exposed Bearer-authenticated `api/v1/expenses.php` & `api/v1/payments.php`.
+4. Added automated accounting verification in `tests/phase4_test.php`.
