@@ -11,6 +11,7 @@ require_once __DIR__ . '/includes/land_measurement.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/services/rate_service.php';
 require_once __DIR__ . '/includes/services/work_service.php';
+require_once __DIR__ . '/includes/services/expense_service.php';
 
 $pdo = agro_page_bootstrap();
 
@@ -38,6 +39,12 @@ $recentWorks = [
     ['id' => 0, 'work_date' => date('d M Y', strtotime('-1 day')), 'customer_name' => 'Dinesh Jha', 'work_summary' => 'Cultivator · Chas', 'total_katha' => 8.5, 'expected_amount' => 595, 'paid_amount' => 595, 'due_amount' => 0],
 ];
 
+$chartSeries = [
+    'labels' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'],
+    'income' => [3200, 4100, 2850, 5400, 4800, 6200, 4650],
+    'expense' => [1100, 1450, 900, 1800, 1250, 1900, 1150],
+];
+
 // Load live tenant KPIs, work rates, and recent work records when MySQL is online
 if ($pdo !== null) {
     try {
@@ -47,6 +54,7 @@ if ($pdo !== null) {
         }
         $kpis = work_dashboard_kpis($pdo, $businessId);
         $recentWorks = work_list($pdo, $businessId, ['limit' => 8]);
+        $chartSeries = dashboard_7day_series($pdo, $businessId);
     } catch (Throwable $e) {
         // Fallback gracefully if tables are not yet imported.
     }
@@ -125,10 +133,13 @@ require __DIR__ . '/includes/layout_header.php';
                     <h2 class="h6 fw-bold mb-0">Income vs Expense (7 Days)</h2>
                     <div class="small text-muted">Tenant: <?= e($business['name']) ?></div>
                 </div>
-                <span class="badge bg-light text-dark border">Chart.js Preview</span>
+                <span class="badge bg-light text-dark border"><?= $pdo !== null ? 'Live MySQL' : 'Preview' ?></span>
             </div>
             <div style="height: 260px;">
-                <canvas id="incomeExpenseChart"></canvas>
+                <canvas id="incomeExpenseChart"
+                        data-labels="<?= e((string) json_encode($chartSeries['labels'])) ?>"
+                        data-income="<?= e((string) json_encode($chartSeries['income'])) ?>"
+                        data-expense="<?= e((string) json_encode($chartSeries['expense'])) ?>"></canvas>
             </div>
         </div>
     </div>
