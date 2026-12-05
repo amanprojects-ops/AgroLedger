@@ -1,8 +1,20 @@
 # AgroLedger Changelog
 
+## [v0.8.0] - 2026-12-05 (New Feature)
+- Full Android REST API integration, server presets, and 5-tab Compose UI
+
+### Changes since v0.7.1
+- feat: add android/app/src/main/java/com/agroledger/app/data/SessionStore.kt (96f9e08)
+- feat: update android/app/src/main/java/com/agroledger/app/ui/screens/LoginScreen.kt (54eb781)
+- feat: update android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt (e1ec22d)
+- feat: update android/app/src/main/java/com/agroledger/app/model/AgroModels.kt (9403f84)
+- feat: update android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt (229ac59)
+- feat: update android/app/src/main/java/com/agroledger/app/MainActivity.kt (d371e7b)
+- feat: update android/app/build.gradle.kts (48e5875)
+- docs: update ISSUES.md (e51af00)
+
 ## [v0.7.1] - 2026-12-05 (Bug Fix / Issue Resolution)
 - Fix Android Gradle wrapper 7.5, AGP 7.4.2, and Java 11 compatibility
-
 ### Changes since v0.7.0
 - chore(scripts): add android/gradlew.bat (ce689d0)
 - feat: add android/gradlew (d0de726)
@@ -17,7 +29,6 @@
 - chore(git): update .gitignore (a02315a)
 - ci: update .github/workflows/release.yml (dd37333)
 - docs: add README.md (10b3e92)
-
 ## [v0.7.0] - 2026-12-05 (New Feature)
 - Phase 7 Android Integration: Offline Sync REST APIs and Kotlin Compose App
 ### Changes since v0.6.0
