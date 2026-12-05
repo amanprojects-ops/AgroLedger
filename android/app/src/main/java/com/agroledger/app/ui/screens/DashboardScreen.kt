@@ -26,7 +26,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,12 +56,12 @@ fun DashboardScreen(
     offlineStore: OfflineSyncStore,
     onLogout: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf(0) }
     var kpis by remember { mutableStateOf(DashboardKpis()) }
     var rates by remember { mutableStateOf<List<WorkRateItem>>(emptyList()) }
     var customers by remember { mutableStateOf<List<CustomerItem>>(emptyList()) }
     var works by remember { mutableStateOf<List<WorkRecordItem>>(emptyList()) }
-    var pendingCount by remember { mutableIntStateOf(offlineStore.pendingOperations().size) }
+    var pendingCount by remember { mutableStateOf(offlineStore.pendingOperations().size) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
