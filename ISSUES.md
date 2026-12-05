@@ -114,3 +114,28 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Built `payment_service.php` (normal payment collection, spot-payment deletion guard, separate `advances` recording, FIFO transactional `advance_adjust_against_due()`, and `due_list_customers()`) along with `payments.php` and `due_list.php`.
 3. Wired live 7-day Income vs Expense data into `index.php` + `assets/js/app.js`, updated sidebar links in `includes/helpers.php`, and exposed Bearer-authenticated `api/v1/expenses.php` & `api/v1/payments.php`.
 4. Added automated accounting verification in `tests/phase4_test.php`.
+
+---
+
+## [ISSUE-005] Phase 5: Reports — Daily, Monthly, Income vs Expense, Customer Due, Work Type & Exports
+- **Status:** `RESOLVED`
+- **Module:** Services (`includes/services/report_service.php`), UI (`reports.php`, `assets/css/app.css`), REST API (`api/v1/reports.php`)
+- **Severity:** Medium (Business Reporting & Exports)
+- **Files Created / Modified:**
+  - `includes/services/report_service.php`
+  - `includes/helpers.php`, `assets/css/app.css`
+  - `reports.php`, `api/v1/reports.php`
+  - `tests/phase5_test.php`
+
+### Problem Statement
+1. Business owners lacked Daily, Monthly, Income vs Expense, Customer Due, and Work Type analytical reports.
+2. Users needed Excel-compatible downloads and clean printable PDF reports without external library dependencies.
+
+### Root Cause
+- Reporting aggregation service, UI tabs, print stylesheet, and REST API report endpoints were not yet implemented.
+
+### Resolution
+1. Implemented `report_service.php` with tenant-isolated summary metrics, daily/monthly breakdowns, work type grouping, and UTF-8 BOM CSV builder (`report_build_csv()`).
+2. Built `reports.php` with 5 report tabs, date/year filters, 1-click Excel (CSV) export, and `@media print` styling in `assets/css/app.css` for clean Print/Save PDF output.
+3. Wired `reports.php` into sidebar navigation (`includes/helpers.php`) and added Bearer-authenticated `api/v1/reports.php`.
+4. Added automated verification in `tests/phase5_test.php`.
