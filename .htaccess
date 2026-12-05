@@ -1,0 +1,16 @@
+# AgroLedger Apache Security & Access Control
+Options -Indexes
+
+# Block direct HTTP access to sensitive files and directories
+<FilesMatch "\.(bat|md|sql|log|ini|sh|yml|yaml|json|lock)$">
+    Require all denied
+</FilesMatch>
+
+<Files "VERSION">
+    Require all denied
+</Files>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(\.git|\.github|\.vscode|config|database|includes|scripts|storage|tests)/ - [F,L]
+</IfModule>
