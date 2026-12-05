@@ -197,7 +197,9 @@ echo ==============================================================
 echo   Release Generated Successfully!
 echo   Version : v%NEW_VER%
 echo   Type    : %RELEASE_TYPE%
-echo   Summary : %RELEASE_NOTE%
+setlocal EnableDelayedExpansion
+echo   Summary : !RELEASE_NOTE!
+endlocal
 echo ==============================================================
 
 REM Push if origin remote exists
@@ -262,7 +264,9 @@ set "TMP_CL=%TEMP%\agroledger_cl_%RANDOM%.md"
     echo # AgroLedger Changelog
     echo.
     echo ## [v%V_NUM%] - %V_DATE% ^(%V_TYPE%^)
-    echo - %V_NOTE%
+    setlocal EnableDelayedExpansion
+    echo - !V_NOTE!
+    endlocal
 )
 
 if not "%LATEST_TAG%"=="none" (
