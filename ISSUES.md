@@ -214,3 +214,29 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Aligned `android/build.gradle.kts` (`AGP 7.4.2`, `Kotlin 1.8.22`), `android/app/build.gradle.kts` (`compileSdk 34`, `JavaVersion.VERSION_11`, `compose-bom:2023.06.01`), `android/gradle.properties` (`android.suppressUnsupportedCompileSdk=34`), and `.github/workflows/release.yml` (JDK 11).
 3. Replaced Compose 1.5 `mutableIntStateOf` with `mutableStateOf` in `DashboardScreen.kt` and added `android/app/proguard-rules.pro` and `android/.idea/` ignore rule.
 4. Verified full local build with `gradlew.bat testDebugUnitTest assembleDebug` (`BUILD SUCCESSFUL`).
+
+---
+
+## [ISSUE-009] Full Android REST API Integration, Server Presets & Sync Mode Options
+- **Status:** `RESOLVED`
+- **Module:** Android App (`android/app/src/main/java/com/agroledger/app/`)
+- **Severity:** High (API Integration & User Configuration)
+- **Files Created / Modified:**
+  - `android/app/src/main/java/com/agroledger/app/data/SessionStore.kt`
+  - `android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt`
+  - `android/app/src/main/java/com/agroledger/app/model/AgroModels.kt`
+  - `android/app/src/main/java/com/agroledger/app/ui/screens/LoginScreen.kt`
+  - `android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt`
+  - `android/app/src/main/java/com/agroledger/app/MainActivity.kt`
+  - `android/app/build.gradle.kts`
+
+### Problem Statement
+1. The initial Android scaffold hardcoded a single Emulator API URL and only connected to `sync.php`, without offering user-selectable server options (`Emulator`, `USB/Local`, `Wi-Fi LAN`, `Live/Custom`), pre-login API health testing, or direct online CRUD integration across Customers, Works, Expenses, Payments/Advances, and Reports.
+
+### Root Cause
+- `LoginScreen` lacked server presets and `health.php` verification, `AgroApiClient` lacked direct CRUD/report/logout methods, and `DashboardScreen` lacked Customer/Rate dropdowns, Expenses, Payments/Advance dialogs, and Reports.
+
+### Resolution
+1. Added `SessionStore.kt` for persisting chosen server preset/URL, Bearer session, and `SyncMode` (`Auto` online + offline fallback vs `Offline Queue Only`).
+2. Integrated all backend endpoints in `AgroApiClient.kt` (`health.php`, `auth/login.php`, `auth/logout.php`, `customers.php`, `works.php`, `expenses.php`, `payments.php`, `reports.php`, `sync.php`).
+3. Updated `LoginScreen.kt` with 4 server connection preset chips and live `Test API Connection` (`health.php`), and expanded `DashboardScreen.kt` into 5 full tabs (`Home`, `Work`, `Expense`, `Due/Pay`, `Reports`) with Customer/Rate pickers, inline `+ New Customer`, Expense entry, and Payment/Advance collection dialogs.
