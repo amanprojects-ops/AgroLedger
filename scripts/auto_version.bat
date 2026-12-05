@@ -112,30 +112,32 @@ if "%NEW_VER%"=="" (
 REM Check for uncommitted changes before tagging
 set "DIRTY_COUNT=0"
 for /f "delims=" %%S in ('git status --porcelain') do set /a DIRTY_COUNT+=1
-if %DIRTY_COUNT% GTR 0 (
-    echo.
-    echo [WARNING] %DIRTY_COUNT% uncommitted file(s) detected in working tree.
-    if "%ACTION%"=="" (
-        set /p "AUTO_COMMIT_FIRST=Run per-file commit script first? [Y/n]: "
-        if /i not "%AUTO_COMMIT_FIRST%"=="n" (
-            call "%~dp0commit_per_file.bat" --auto
-            if errorlevel 1 (
-                echo [ERROR] Per-file commit failed. Resolve before releasing.
-                popd
-                exit /b 1
-            )
-        ) else (
-            echo [ABORTED] Please commit changes before generating a version tag.
-            popd
-            exit /b 1
-        )
-    ) else (
-        echo [ERROR] Working tree has uncommitted changes. Commit files first (scripts\commit_per_file.bat).
-        popd
-        exit /b 1
-    )
-)
+if %DIRTY_COUNT% EQU 0 goto :CheckExistingTag
 
+echo.
+echo [WARNING] %DIRTY_COUNT% uncommitted file^(s^) detected in working tree.
+if not "%ACTION%"=="" goto :DirtyFail
+set /p "AUTO_COMMIT_FIRST=Run per-file commit script first? [Y/n]: "
+if /i "%AUTO_COMMIT_FIRST%"=="n" goto :DirtyAborted
+call "%~dp0commit_per_file.bat" --auto
+if errorlevel 1 (
+    echo [ERROR] Per-file commit failed. Resolve before releasing.
+    popd
+    exit /b 1
+)
+goto :CheckExistingTag
+
+:DirtyAborted
+echo [ABORTED] Please commit changes before generating a version tag.
+popd
+exit /b 1
+
+:DirtyFail
+echo [ERROR] Working tree has uncommitted changes. Commit files first ^(scripts\commit_per_file.bat^).
+popd
+exit /b 1
+
+:CheckExistingTag
 REM Check if tag already exists
 git rev-parse -q --verify "refs/tags/v%NEW_VER%" >nul 2>&1
 if not errorlevel 1 (
@@ -144,11 +146,9 @@ if not errorlevel 1 (
     exit /b 1
 )
 
-if "%RELEASE_NOTE%"=="" (
-    if "%ACTION%"=="" (
-        set /p "RELEASE_NOTE=Release summary (e.g. Fixed rate calculation): "
-    )
-)
+if not "%RELEASE_NOTE%"=="" goto :HaveReleaseNote
+if "%ACTION%"=="" set /p "RELEASE_NOTE=Release summary ^(e.g. Fixed rate calculation^): "
+:HaveReleaseNote
 if "%RELEASE_NOTE%"=="" set "RELEASE_NOTE=%RELEASE_TYPE%"
 
 REM Get ISO date (YYYY-MM-DD) reliably via PowerShell or wmic fallback
@@ -202,19 +202,21 @@ echo ==============================================================
 
 REM Push if origin remote exists
 git remote get-url origin >nul 2>&1
-if not errorlevel 1 (
-    if /i "%PUSH_FLAG%"=="--push" (
-        git push origin HEAD --tags
-    ) else if "%ACTION%"=="" (
-        set /p "DO_PUSH=Push commit and tag v%NEW_VER% to origin? [y/N]: "
-        if /i "%DO_PUSH%"=="y" (
-            git push origin HEAD --tags
-        )
-    )
-) else (
-    echo [INFO] No 'origin' remote configured yet. Tag v%NEW_VER% saved locally.
+if errorlevel 1 goto :NoRemote
+if /i "%PUSH_FLAG%"=="--push" (
+    git push origin HEAD --tags
+    goto :EndScript
 )
+if "%ACTION%"=="" (
+    set /p "DO_PUSH=Push commit and tag v%NEW_VER% to origin? [y/N]: "
+    if /i "%DO_PUSH%"=="y" git push origin HEAD --tags
+)
+goto :EndScript
 
+:NoRemote
+echo [INFO] No 'origin' remote configured yet. Tag v%NEW_VER% saved locally.
+
+:EndScript
 popd
 exit /b 0
 
