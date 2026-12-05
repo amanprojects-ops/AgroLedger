@@ -1,8 +1,32 @@
 # AgroLedger Changelog
 
+## [v0.2.0] - 2026-12-05 (New Feature)
+- Phase 2 Database, Web Installer, Security 
+
+### Changes since v0.1.0
+- test: add tests/auth_test.php (3f8fd2e)
+- feat: add register.php (d846645)
+- feat: add logout.php (66e9f15)
+- feat: add install/index.php (c5c5e8e)
+- feat: add install/.htaccess (2abf024)
+- feat(core): add includes/security.php (68d1bb0)
+- feat(core): add includes/db_installer.php (4feb41a)
+- feat(core): add includes/auth.php (4ef970e)
+- feat(db): add database/install.php (6cc3fde)
+- feat(api): add api/v1/auth/me.php (a2e033e)
+- feat(api): add api/v1/auth/login.php (7c84f04)
+- feat: update login.php (780cc6e)
+- feat: update index.php (5594303)
+- feat(core): update includes/layout_header.php (f2f580c)
+- feat(core): update includes/helpers.php (b531c14)
+- feat(db): update database/seed.sql (aa61a16)
+- feat(db): update database/schema.sql (dd60754)
+- docs: update ISSUES.md (cc485c8)
+- chore(git): update .gitignore (37fdf0e)
+- chore(scripts): update scripts/auto_version.bat (0b0562b)
+
 ## [v0.1.0] - 2026-12-05 (Initial Release)
 - Initial AgroLedger foundation, git automation, and Phase 1 UI
-
 ### Included Commits
 - chore(scripts): update scripts/auto_version.bat (3451790)
 - test: add tests/smoke_test.php (4248aec)
@@ -33,6 +57,5 @@
 - feat: add .gitignore (cf58f4c)
 - ci: add .github/workflows/release.yml (c9c188f)
 - feat: add .gitattributes (f6ec428)
-
 ## [v0.1.0] - Initial Setup
 - Initialized AgroLedger repository, per-file commit automation, auto-versioning batch tools, and Phase 1 Light Professional Multi-Business SaaS Core PHP scaffold.
