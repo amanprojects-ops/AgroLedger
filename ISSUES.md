@@ -139,3 +139,28 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Built `reports.php` with 5 report tabs, date/year filters, 1-click Excel (CSV) export, and `@media print` styling in `assets/css/app.css` for clean Print/Save PDF output.
 3. Wired `reports.php` into sidebar navigation (`includes/helpers.php`) and added Bearer-authenticated `api/v1/reports.php`.
 4. Added automated verification in `tests/phase5_test.php`.
+
+---
+
+## [ISSUE-006] Phase 6: Settings, Security, Backup Snapshot Inventory & Point-and-Click Restore
+- **Status:** `RESOLVED`
+- **Module:** Services (`includes/services/settings_service.php`), UI (`settings.php`), REST API (`api/v1/settings.php`)
+- **Severity:** High (Data Safety, Security & Configuration)
+- **Files Created / Modified:**
+  - `includes/services/settings_service.php`, `includes/land_measurement.php`
+  - `includes/helpers.php`
+  - `settings.php`, `api/v1/settings.php`
+  - `tests/phase6_test.php`
+
+### Problem Statement
+1. Business tenants could not update Business Profile details, measurement settings, or account passwords from the UI.
+2. There was no tenant-isolated Backup Snapshot Inventory or point-and-click Restore/Delete capability to protect against accidental deletions.
+
+### Root Cause
+- Settings module lacked profile/password update services, directory-traversal-safe backup file handling, and atomic snapshot restore logic.
+
+### Resolution
+1. Implemented `settings_service.php` with business profile updates, portable settings upsert, bcrypt password change (`settings_change_password()`), and tenant-isolated JSON snapshot Backup/Restore with SHA-256 checksum validation and `realpath` traversal protection.
+2. Built `settings.php` with Business Details, Land Measurement configuration, Change Password, and Backup Snapshot Inventory (Create, Download, Restore, Delete).
+3. Wired `settings.php` into sidebar navigation (`includes/helpers.php`) and added Bearer-authenticated `api/v1/settings.php`.
+4. Added comprehensive validation, security, and backup/restore tests in `tests/phase6_test.php`, and fixed per-unit non-negative clamping in `land_to_katha()`.
