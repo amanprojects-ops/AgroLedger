@@ -1,0 +1,57 @@
+package com.agroledger.app.model
+
+data class AuthSession(
+    val accessToken: String,
+    val baseUrl: String,
+    val userName: String,
+    val role: String,
+    val businessCode: String,
+    val businessName: String
+)
+
+data class DashboardKpis(
+    val todayWork: Double = 0.0,
+    val todayKatha: Double = 0.0,
+    val todayCount: Int = 0,
+    val todayExpense: Double = 0.0,
+    val totalDue: Double = 0.0,
+    val dueCustomers: Int = 0,
+    val advanceBalance: Double = 0.0
+)
+
+data class WorkRateItem(
+    val id: Int,
+    val machine: String,
+    val workType: String,
+    val ratePerKatha: Double
+)
+
+data class CustomerItem(
+    val id: Int,
+    val name: String,
+    val phone: String,
+    val village: String,
+    val totalWork: Double,
+    val totalPaid: Double,
+    val dueAmount: Double,
+    val advanceBalance: Double
+)
+
+data class WorkRecordItem(
+    val id: Int,
+    val workDate: String,
+    val customerName: String,
+    val workSummary: String,
+    val totalKatha: Double,
+    val expectedAmount: Double,
+    val paidAmount: Double,
+    val dueAmount: Double
+)
+
+data class OfflineOperation(
+    val id: Long,
+    val clientRef: String,
+    val action: String,
+    val payloadJson: String,
+    val createdAt: String
+)
