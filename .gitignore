@@ -1,0 +1,31 @@
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# Environment & Local Config
+.env
+.env.*
+config/local.php
+
+# Dependencies & Build Output
+vendor/
+node_modules/
+dist/
+dist_apk/
+*.zip
+*.apk
+
+# Runtime Storage (keep folder placeholders)
+storage/logs/*.log
+storage/backups/*.sql
+storage/backups/*.zip
+storage/uploads/*
+!storage/logs/.gitkeep
+!storage/backups/.gitkeep
+!storage/uploads/.gitkeep
+
+# OS
+Thumbs.db
+.DS_Store
