@@ -14,10 +14,26 @@
         const outKatha = document.getElementById('outTotalKatha');
         const outDecimal = document.getElementById('outTotalDecimal');
         const outAmount = document.getElementById('outExpectedAmount');
+        const expectedInput = document.getElementById('workExpectedInput');
+        const paidInput = document.getElementById('workPaidInput');
+        const duePreview = document.getElementById('workDuePreview');
 
         if (!bighaEl || !kathaEl || !dhurEl || !rateSelectEl || !customRateEl) {
             return;
         }
+
+        const updateDuePreview = () => {
+            if (!expectedInput || !paidInput || !duePreview) {
+                return;
+            }
+            const exp = Math.max(0, parseFloat(expectedInput.value) || 0);
+            const paid = Math.max(0, parseFloat(paidInput.value) || 0);
+            const due = Math.max(0, exp - paid);
+            duePreview.value = '₹' + due.toLocaleString('en-IN', {
+                minimumFractionDigits: due % 1 === 0 ? 0 : 2,
+                maximumFractionDigits: 2
+            });
+        };
 
         const syncRateFromSelect = () => {
             const selected = rateSelectEl.options[rateSelectEl.selectedIndex];
@@ -36,7 +52,7 @@
             // Saharsa Standard: 1 Bigha = 20 Katha, 1 Katha = 20 Dhur, 1 Katha = 5 Decimal
             const totalKatha = (bigha * 20) + katha + (dhur / 20);
             const totalDecimal = totalKatha * 5;
-            const amount = totalKatha * rate;
+            const amount = Math.round(totalKatha * rate * 100) / 100;
 
             outKatha.textContent = totalKatha.toFixed(2).replace(/\.00$/, '') + ' कट्ठा';
             outDecimal.textContent = totalDecimal.toFixed(2).replace(/\.00$/, '') + ' Decimal';
@@ -44,6 +60,11 @@
                 minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
                 maximumFractionDigits: 2
             });
+
+            if (expectedInput) {
+                expectedInput.value = amount % 1 === 0 ? String(amount) : amount.toFixed(2);
+                updateDuePreview();
+            }
         };
 
         [bighaEl, kathaEl, dhurEl, customRateEl].forEach((el) => {
@@ -51,7 +72,26 @@
         });
         rateSelectEl.addEventListener('change', syncRateFromSelect);
 
-        recalculate();
+        if (expectedInput && paidInput) {
+            expectedInput.addEventListener('input', updateDuePreview);
+            paidInput.addEventListener('input', updateDuePreview);
+            updateDuePreview();
+        } else {
+            recalculate();
+        }
+    }
+
+    function initInlineCustomerToggle() {
+        const select = document.getElementById('workCustomerSelect');
+        const box = document.getElementById('inlineNewCustomerBox');
+        if (!select || !box) {
+            return;
+        }
+        const toggle = () => {
+            box.classList.toggle('d-none', select.value !== '0');
+        };
+        select.addEventListener('change', toggle);
+        toggle();
     }
 
     function initDashboardChart() {
@@ -106,6 +146,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         initLandRateCalculator();
+        initInlineCustomerToggle();
         initDashboardChart();
     });
 })();
