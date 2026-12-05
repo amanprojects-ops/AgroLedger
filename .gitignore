@@ -27,6 +27,12 @@ storage/uploads/*
 !storage/backups/.gitkeep
 !storage/uploads/.gitkeep
 
+# Android Studio / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # OS
 Thumbs.db
 .DS_Store
