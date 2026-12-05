@@ -1,9 +1,12 @@
 package com.agroledger.app.data
 
+import com.agroledger.app.model.ApiHealthStatus
 import com.agroledger.app.model.AuthSession
 import com.agroledger.app.model.CustomerItem
 import com.agroledger.app.model.DashboardKpis
+import com.agroledger.app.model.ExpenseItem
 import com.agroledger.app.model.OfflineOperation
+import com.agroledger.app.model.ReportSummary
 import com.agroledger.app.model.WorkRateItem
 import com.agroledger.app.model.WorkRecordItem
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +23,27 @@ data class SyncSnapshotResult(
     val kpis: DashboardKpis,
     val rates: List<WorkRateItem>,
     val customers: List<CustomerItem>,
-    val works: List<WorkRecordItem>
+    val works: List<WorkRecordItem>,
+    val expenses: List<ExpenseItem>
 )
 
 class AgroApiClient {
+
+    suspend fun checkHealth(baseUrl: String): Result<ApiHealthStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trim().trimEnd('/')
+            val json = request("GET", "$cleanBase/health.php", null, null)
+            if (json.optString("status") != "ok") {
+                error("Server returned invalid health payload")
+            }
+            val db = json.optJSONObject("database") ?: JSONObject()
+            ApiHealthStatus(
+                version = json.optString("version", "v0.7.1"),
+                dbConnected = db.optBoolean("connected", false),
+                databaseName = db.optString("database", "agroledger")
+            )
+        }
+    }
 
     suspend fun login(
         baseUrl: String,
@@ -32,7 +52,7 @@ class AgroApiClient {
         password: String
     ): Result<AuthSession> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanBase = baseUrl.trimEnd('/')
+            val cleanBase = baseUrl.trim().trimEnd('/')
             val body = JSONObject().apply {
                 put("business_code", businessCode.trim().uppercase())
                 put("phone", phone.trim())
@@ -52,6 +72,13 @@ class AgroApiClient {
                 businessCode = user.optString("business_code"),
                 businessName = user.optString("business_name")
             )
+        }
+    }
+
+    suspend fun logout(session: AuthSession): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            request("POST", "${session.baseUrl}/auth/logout.php", session.accessToken, "{}")
+            Unit
         }
     }
 
@@ -80,6 +107,98 @@ class AgroApiClient {
             val applied = json.optInt("applied", 0)
             val snapshot = parseSnapshot(json.getJSONObject("snapshot"))
             applied to snapshot
+        }
+    }
+
+    suspend fun createCustomer(
+        session: AuthSession,
+        name: String,
+        phone: String,
+        village: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("name", name.trim())
+                put("phone", phone.trim())
+                put("village", village.trim())
+            }
+            val json = request("POST", "${session.baseUrl}/customers.php", session.accessToken, body.toString())
+            json.optInt("id", 0)
+        }
+    }
+
+    suspend fun createWork(session: AuthSession, payload: JSONObject): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = request("POST", "${session.baseUrl}/works.php", session.accessToken, payload.toString())
+            json.optInt("id", 0)
+        }
+    }
+
+    suspend fun createExpense(
+        session: AuthSession,
+        date: String,
+        category: String,
+        title: String,
+        amount: Double,
+        note: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("expense_date", date)
+                put("category", category)
+                put("title", title.trim())
+                put("amount", amount)
+                put("note", note.trim())
+            }
+            val json = request("POST", "${session.baseUrl}/expenses.php", session.accessToken, body.toString())
+            json.optInt("id", 0)
+        }
+    }
+
+    suspend fun recordPaymentOrAdvance(
+        session: AuthSession,
+        type: String,
+        customerId: Int,
+        date: String,
+        amount: Double,
+        mode: String,
+        note: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("type", type)
+                put("customer_id", customerId)
+                if (type == "advance") {
+                    put("advance_date", date)
+                } else {
+                    put("payment_date", date)
+                    put("payment_mode", mode)
+                }
+                put("amount", amount)
+                put("note", note.trim())
+            }
+            val json = request("POST", "${session.baseUrl}/payments.php", session.accessToken, body.toString())
+            json.optInt("id", 0)
+        }
+    }
+
+    suspend fun fetchReportSummary(
+        session: AuthSession,
+        dateFrom: String,
+        dateTo: String
+    ): Result<ReportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${session.baseUrl}/reports.php?date_from=$dateFrom&date_to=$dateTo"
+            val json = request("GET", url, session.accessToken, null)
+            val s = json.optJSONObject("summary") ?: JSONObject()
+            ReportSummary(
+                totalWorkAmount = s.optDouble("total_work_amount", 0.0),
+                totalKatha = s.optDouble("total_katha", 0.0),
+                workCount = s.optInt("work_count", 0),
+                totalCollected = s.optDouble("total_collected", 0.0),
+                totalExpense = s.optDouble("total_expense", 0.0),
+                netProfit = s.optDouble("net_profit", 0.0)
+            )
         }
     }
 
@@ -148,14 +267,31 @@ class AgroApiClient {
             }
         }
 
-        return SyncSnapshotResult(kpis = kpis, rates = rates, customers = customers, works = works)
+        val expArr = snap.optJSONArray("expenses") ?: JSONArray()
+        val expenses = buildList {
+            for (i in 0 until expArr.length()) {
+                val e = expArr.getJSONObject(i)
+                add(
+                    ExpenseItem(
+                        id = e.optInt("id"),
+                        expenseDate = e.optString("expense_date"),
+                        category = e.optString("category"),
+                        title = e.optString("title"),
+                        amount = e.optDouble("amount"),
+                        note = e.optString("note")
+                    )
+                )
+            }
+        }
+
+        return SyncSnapshotResult(kpis = kpis, rates = rates, customers = customers, works = works, expenses = expenses)
     }
 
     private fun request(method: String, urlStr: String, bearerToken: String?, body: String?): JSONObject {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 10000
-            readTimeout = 15000
+            connectTimeout = 8000
+            readTimeout = 12000
             setRequestProperty("Accept", "application/json")
             if (!bearerToken.isNullOrBlank()) {
                 setRequestProperty("Authorization", "Bearer $bearerToken")
