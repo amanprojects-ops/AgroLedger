@@ -91,14 +91,14 @@ function current_business(): array
 function agro_nav_items(): array
 {
     return [
-        ['key' => 'dashboard', 'label' => 'Dashboard', 'sublabel' => 'Business Overview', 'icon' => 'bi-speedometer2', 'href' => 'index.php', 'phase' => 'Phase 1'],
-        ['key' => 'work', 'label' => 'Daily Work', 'sublabel' => 'Add & History', 'icon' => 'bi-tractor', 'href' => '#daily-work', 'phase' => 'Phase 3'],
-        ['key' => 'rates', 'label' => 'Work & Rates', 'sublabel' => 'Saharsa Units', 'icon' => 'bi-rulers', 'href' => '#calculator-section', 'phase' => 'Phase 3'],
-        ['key' => 'customers', 'label' => 'Customers & Hisab', 'sublabel' => 'Due & Advance', 'icon' => 'bi-people', 'href' => '#customers-due', 'phase' => 'Phase 3'],
-        ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => '#expenses', 'phase' => 'Phase 4'],
-        ['key' => 'payments', 'label' => 'Payments & Due', 'sublabel' => 'Khata Recovery', 'icon' => 'bi-cash-stack', 'href' => '#payments', 'phase' => 'Phase 4'],
-        ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => '#reports', 'phase' => 'Phase 5'],
-        ['key' => 'settings', 'label' => 'Settings & SaaS', 'sublabel' => 'Rates & Backup', 'icon' => 'bi-gear', 'href' => '#settings', 'phase' => 'Phase 6'],
+        ['key' => 'dashboard', 'label' => 'Dashboard', 'sublabel' => 'Business Overview', 'icon' => 'bi-speedometer2', 'href' => 'index.php', 'phase' => 'Live'],
+        ['key' => 'work', 'label' => 'Add Daily Work', 'sublabel' => 'Khata & Land Entry', 'icon' => 'bi-plus-circle', 'href' => 'work.php', 'phase' => 'Live'],
+        ['key' => 'work_history', 'label' => 'Work History', 'sublabel' => 'Edit & Due Filter', 'icon' => 'bi-clock-history', 'href' => 'work_history.php', 'phase' => 'Live'],
+        ['key' => 'rates', 'label' => 'Work & Rates', 'sublabel' => 'Saharsa Rate Master', 'icon' => 'bi-rulers', 'href' => 'rates.php', 'phase' => 'Live'],
+        ['key' => 'customers', 'label' => 'Customers & Hisab', 'sublabel' => 'Work, Paid & Due', 'icon' => 'bi-people', 'href' => 'customers.php', 'phase' => 'Live'],
+        ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => 'index.php#expenses', 'phase' => 'Phase 4'],
+        ['key' => 'payments', 'label' => 'Payments & Due', 'sublabel' => 'Khata Recovery', 'icon' => 'bi-cash-stack', 'href' => 'index.php#payments', 'phase' => 'Phase 4'],
+        ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => 'index.php#reports', 'phase' => 'Phase 5'],
     ];
 }
 
