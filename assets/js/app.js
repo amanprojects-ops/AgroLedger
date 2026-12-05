@@ -100,20 +100,38 @@
             return;
         }
 
+        let labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
+        let incomeData = [3200, 4100, 2850, 5400, 4800, 6200, 4650];
+        let expenseData = [1100, 1450, 900, 1800, 1250, 1900, 1150];
+
+        try {
+            if (canvas.dataset.labels) {
+                labels = JSON.parse(canvas.dataset.labels);
+            }
+            if (canvas.dataset.income) {
+                incomeData = JSON.parse(canvas.dataset.income);
+            }
+            if (canvas.dataset.expense) {
+                expenseData = JSON.parse(canvas.dataset.expense);
+            }
+        } catch (err) {
+            // Keep default preview series if JSON attributes fail to parse.
+        }
+
         new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'],
+                labels: labels,
                 datasets: [
                     {
                         label: 'Work Income (₹)',
-                        data: [3200, 4100, 2850, 5400, 4800, 6200, 4650],
+                        data: incomeData,
                         backgroundColor: 'rgba(21, 128, 61, 0.85)',
                         borderRadius: 6
                     },
                     {
                         label: 'Expenses (₹)',
-                        data: [1100, 1450, 900, 1800, 1250, 1900, 1150],
+                        data: expenseData,
                         backgroundColor: 'rgba(217, 119, 6, 0.78)',
                         borderRadius: 6
                     }
