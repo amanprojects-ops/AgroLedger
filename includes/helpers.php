@@ -96,8 +96,9 @@ function agro_nav_items(): array
         ['key' => 'work_history', 'label' => 'Work History', 'sublabel' => 'Edit & Due Filter', 'icon' => 'bi-clock-history', 'href' => 'work_history.php', 'phase' => 'Live'],
         ['key' => 'rates', 'label' => 'Work & Rates', 'sublabel' => 'Saharsa Rate Master', 'icon' => 'bi-rulers', 'href' => 'rates.php', 'phase' => 'Live'],
         ['key' => 'customers', 'label' => 'Customers & Hisab', 'sublabel' => 'Work, Paid & Due', 'icon' => 'bi-people', 'href' => 'customers.php', 'phase' => 'Live'],
-        ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => 'index.php#expenses', 'phase' => 'Phase 4'],
-        ['key' => 'payments', 'label' => 'Payments & Due', 'sublabel' => 'Khata Recovery', 'icon' => 'bi-cash-stack', 'href' => 'index.php#payments', 'phase' => 'Phase 4'],
+        ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => 'expenses.php', 'phase' => 'Live'],
+        ['key' => 'payments', 'label' => 'Payments & Advance', 'sublabel' => 'Recovery & Advance', 'icon' => 'bi-cash-stack', 'href' => 'payments.php', 'phase' => 'Live'],
+        ['key' => 'due_list', 'label' => 'Due List', 'sublabel' => 'बकाया सूची', 'icon' => 'bi-exclamation-circle', 'href' => 'due_list.php', 'phase' => 'Live'],
         ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => 'index.php#reports', 'phase' => 'Phase 5'],
     ];
 }
