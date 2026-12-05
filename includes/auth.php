@@ -29,6 +29,19 @@ function auth_check(): bool
 }
 
 /**
+ * Enforce authentication when MySQL is online; returns PDO or null in offline preview mode.
+ */
+function agro_page_bootstrap(): ?PDO
+{
+    $pdo = agro_db();
+    if ($pdo !== null && !auth_check()) {
+        header('Location: login.php');
+        exit;
+    }
+    return $pdo;
+}
+
+/**
  * Store authenticated user and business context in session.
  *
  * @param array<string, mixed> $userRow
