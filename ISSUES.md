@@ -60,3 +60,30 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Implemented `includes/security.php` (CSRF tokens, flash alerts, phone normalization, audit logging) and `includes/auth.php` (tenant-scoped login, transactional SaaS registration auto-seeding Saharsa rates/settings, session hardening, and SHA-256 hashed Bearer API tokens).
 3. Wired `login.php`, `register.php`, `logout.php`, and protected `index.php` (preserving graceful Demo Preview fallback when MySQL is offline), plus added `api/v1/auth/login.php` and `api/v1/auth/me.php`.
 4. Added automated verification in `tests/auth_test.php` covering CSRF, phone sanitization, tenant isolation, registration rate seeding, and Bearer token authentication.
+
+---
+
+## [ISSUE-003] Phase 3: Core Management — Customers, Daily Work, Land Measurement & Rate Master
+- **Status:** `RESOLVED`
+- **Module:** Services (`includes/services/`), UI (`customers.php`, `rates.php`, `work.php`, `work_history.php`, `index.php`), REST API (`api/v1/`)
+- **Severity:** High (Core Business Workflows)
+- **Files Created / Modified:**
+  - `includes/services/customer_service.php`, `includes/services/rate_service.php`, `includes/services/work_service.php`
+  - `includes/api_bootstrap.php`, `includes/auth.php`, `includes/helpers.php`
+  - `customers.php`, `rates.php`, `work.php`, `work_history.php`, `index.php`, `assets/js/app.js`
+  - `api/v1/customers.php`, `api/v1/rates.php`, `api/v1/works.php`
+  - `tests/phase3_test.php`
+
+### Problem Statement
+1. Core agricultural workflows (customer directory with Hisab, editable Work Rate Master, daily work entry with Saharsa land calculations, and edit/delete work history) were not yet backed by MySQL CRUD services or pages.
+2. Editing or deleting a daily work record needed to recalculate customer totals and synchronize spot payments without double-counting.
+3. Future Android API clients needed tenant-isolated REST endpoints for Customers, Rates, and Daily Work.
+
+### Root Cause
+- Phase 1–2 delivered UI shell, database schema, and authentication, but lacked domain CRUD services and pages.
+
+### Resolution
+1. Implemented tenant-isolated services (`customer_service.php`, `rate_service.php`, `work_service.php`) using transactional spot-payment syncing (`work_sync_spot_payment()`) so edits and deletions always keep `work_records`, `land_measurements`, `payments`, and Customer Hisab consistent.
+2. Built `customers.php` (CRUD + Customer Hisab ledger view), `rates.php` (Machine Types & per-Katha Rate Master CRUD), `work.php` (Daily Work entry/edit with live Saharsa Bigha/Katha/Dhur calculator and inline customer creation), and `work_history.php` (date/customer/due filters + edit/delete).
+3. Updated `index.php` to display live MySQL KPIs (`today_work`, `today_expense`, `total_due`, `advance_balance`) and recent work records, and added Bearer-authenticated REST API endpoints (`api/v1/customers.php`, `api/v1/rates.php`, `api/v1/works.php`) via shared `includes/api_bootstrap.php`.
+4. Verified all workflows in `tests/phase3_test.php` including cross-tenant isolation and edit/delete accounting integrity.
