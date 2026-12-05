@@ -1,0 +1,103 @@
+<?php
+/**
+ * AgroLedger - Shared Application Helpers & Multi-Business SaaS Context
+ */
+
+declare(strict_types=1);
+
+/**
+ * Escape HTML output safely.
+ */
+function e(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * Format numeric amount in Indian Rupee notation.
+ */
+function format_inr(float $amount): string
+{
+    $formatted = number_format($amount, fmod($amount, 1.0) === 0.0 ? 0 : 2, '.', ',');
+    return '₹' . $formatted;
+}
+
+/**
+ * Return available demo/active SaaS business tenants for Phase 1 UI preview.
+ *
+ * @return array<int, array{id:int,code:string,name:string,owner:string,plan:string,district:string}>
+ */
+function demo_businesses(): array
+{
+    return [
+        [
+            'id' => 1,
+            'code' => 'SHS-AGRO-01',
+            'name' => 'Saharsa Agro & Tractor Services',
+            'owner' => 'Aman Kumar',
+            'plan' => 'Pro SaaS',
+            'district' => 'Saharsa, Bihar',
+        ],
+        [
+            'id' => 2,
+            'code' => 'KOSI-FARM-02',
+            'name' => 'Kosi Kisan Machinery Hub',
+            'owner' => 'Ramesh Yadav',
+            'plan' => 'Starter SaaS',
+            'district' => 'Madhepura, Bihar',
+        ],
+    ];
+}
+
+/**
+ * Resolve current Multi-Business SaaS tenant context.
+ *
+ * @return array{id:int,code:string,name:string,owner:string,plan:string,district:string}
+ */
+function current_business(): array
+{
+    $tenants = demo_businesses();
+    $requestedId = isset($_GET['business_id']) ? (int) $_GET['business_id'] : (int) ($_SESSION['business_id'] ?? 1);
+
+    foreach ($tenants as $tenant) {
+        if ($tenant['id'] === $requestedId) {
+            $_SESSION['business_id'] = $tenant['id'];
+            return $tenant;
+        }
+    }
+
+    $_SESSION['business_id'] = $tenants[0]['id'];
+    return $tenants[0];
+}
+
+/**
+ * Navigation items aligned with AgroLedger modules in researchs.md.
+ *
+ * @return array<int, array{key:string,label:string,sublabel:string,icon:string,href:string,phase:string}>
+ */
+function agro_nav_items(): array
+{
+    return [
+        ['key' => 'dashboard', 'label' => 'Dashboard', 'sublabel' => 'Business Overview', 'icon' => 'bi-speedometer2', 'href' => 'index.php', 'phase' => 'Phase 1'],
+        ['key' => 'work', 'label' => 'Daily Work', 'sublabel' => 'Add & History', 'icon' => 'bi-tractor', 'href' => '#daily-work', 'phase' => 'Phase 3'],
+        ['key' => 'rates', 'label' => 'Work & Rates', 'sublabel' => 'Saharsa Units', 'icon' => 'bi-rulers', 'href' => '#calculator-section', 'phase' => 'Phase 3'],
+        ['key' => 'customers', 'label' => 'Customers & Hisab', 'sublabel' => 'Due & Advance', 'icon' => 'bi-people', 'href' => '#customers-due', 'phase' => 'Phase 3'],
+        ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => '#expenses', 'phase' => 'Phase 4'],
+        ['key' => 'payments', 'label' => 'Payments & Due', 'sublabel' => 'Khata Recovery', 'icon' => 'bi-cash-stack', 'href' => '#payments', 'phase' => 'Phase 4'],
+        ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => '#reports', 'phase' => 'Phase 5'],
+        ['key' => 'settings', 'label' => 'Settings & SaaS', 'sublabel' => 'Rates & Backup', 'icon' => 'bi-gear', 'href' => '#settings', 'phase' => 'Phase 6'],
+    ];
+}
+
+/**
+ * Emit a JSON API response and terminate execution.
+ *
+ * @param array<string, mixed> $payload
+ */
+function json_response(array $payload, int $statusCode = 200): void
+{
+    http_response_code($statusCode);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    exit;
+}
