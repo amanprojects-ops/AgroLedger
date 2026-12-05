@@ -8,11 +8,43 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/land_measurement.php';
+require_once __DIR__ . '/includes/auth.php';
+
+$pdo = agro_db();
+if ($pdo !== null && !auth_check()) {
+    header('Location: login.php');
+    exit;
+}
 
 $pageTitle = 'Business Overview';
 $activePage = 'dashboard';
-$rateMaster = default_rate_master();
 $business = current_business();
+$rateMaster = default_rate_master();
+
+// Load live tenant-specific work rates when MySQL is online
+if ($pdo !== null) {
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT r.id, t.machine_name AS machine, r.operation_name AS work_type, r.rate_per_katha
+             FROM work_rates r
+             INNER JOIN work_types t ON t.id = r.work_type_id
+             WHERE r.business_id = ? AND r.is_active = 1
+             ORDER BY r.id ASC'
+        );
+        $stmt->execute([$business['id']]);
+        $dbRates = $stmt->fetchAll();
+        if (!empty($dbRates)) {
+            $rateMaster = array_map(static fn(array $row): array => [
+                'id' => (int) $row['id'],
+                'machine' => (string) $row['machine'],
+                'work_type' => (string) $row['work_type'],
+                'rate_per_katha' => (float) $row['rate_per_katha'],
+            ], $dbRates);
+        }
+    } catch (Throwable $e) {
+        // Keep default rate master if schema has not been imported yet.
+    }
+}
 
 // Sample preview records aligned with Multi-Business SaaS tenants
 $recentWorks = [
