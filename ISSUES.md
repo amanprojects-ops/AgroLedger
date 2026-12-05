@@ -32,3 +32,31 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Built `scripts/auto_version.bat` supporting `fix` (PATCH), `feature` (MINOR), `upgrade` (MAJOR), `init`, and `show` modes, updating `VERSION`, `CHANGELOG.md`, and creating annotated `v*` Git tags.
 3. Adapted `ISSUES.md` and `.github/workflows/release.yml` for Core PHP 8.2 linting, release packaging, and conditional future Android APK builds.
 4. Designed Multi-Business SaaS MySQL schema (`businesses` + all 10 domain tables scoped by `business_id`), Saharsa measurement helpers (`1 Bigha/Acre = 20 Katha = 100 Decimal`, `1 Katha = 20 Dhur = 5 Decimal`), and Phase 1 Light Professional dashboard/login UI with REST API health endpoint (`api/v1/health.php`).
+
+---
+
+## [ISSUE-002] Phase 2: Database Installer, Security & Multi-Business SaaS Authentication
+- **Status:** `RESOLVED`
+- **Module:** Auth & Security (`includes/auth.php`, `includes/security.php`), Database (`database/install.php`), REST API (`api/v1/auth/`), UI (`login.php`, `register.php`, `logout.php`)
+- **Severity:** High (Core Security & Multi-Tenancy)
+- **Files Created / Modified:**
+  - `database/schema.sql`, `database/seed.sql`, `database/install.php`, `includes/db_installer.php`
+  - `install/index.php`, `install/.htaccess`, `.gitignore`
+  - `includes/security.php`, `includes/auth.php`, `includes/helpers.php`, `includes/layout_header.php`
+  - `index.php`, `login.php`, `register.php`, `logout.php`
+  - `api/v1/auth/login.php`, `api/v1/auth/me.php`
+  - `tests/auth_test.php`
+
+### Problem Statement
+1. Phase 1 login and dashboard operated purely in demo preview mode without database-backed authentication, CSRF protection, or session regeneration.
+2. Multi-Business SaaS onboarding did not exist: new tractor/agriculture businesses could not register an isolated workspace with auto-seeded Saharsa rates and measurement settings.
+3. Future Android API clients lacked Bearer token issuance and verification endpoints.
+
+### Root Cause
+- Absence of `api_tokens` and `audit_logs` tables, bcrypt-seeded users, CSRF/session helpers, and tenant registration transactions.
+
+### Resolution
+1. Extended `database/schema.sql` with `api_tokens` and `audit_logs`, updated `database/seed.sql` with bcrypt-hashed demo owners (`SHS-AGRO-01`, `KOSI-FARM-02`), and added CLI installer `database/install.php`.
+2. Implemented `includes/security.php` (CSRF tokens, flash alerts, phone normalization, audit logging) and `includes/auth.php` (tenant-scoped login, transactional SaaS registration auto-seeding Saharsa rates/settings, session hardening, and SHA-256 hashed Bearer API tokens).
+3. Wired `login.php`, `register.php`, `logout.php`, and protected `index.php` (preserving graceful Demo Preview fallback when MySQL is offline), plus added `api/v1/auth/login.php` and `api/v1/auth/me.php`.
+4. Added automated verification in `tests/auth_test.php` covering CSRF, phone sanitization, tenant isolation, registration rate seeding, and Bearer token authentication.
