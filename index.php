@@ -9,50 +9,48 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/land_measurement.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/services/rate_service.php';
+require_once __DIR__ . '/includes/services/work_service.php';
 
-$pdo = agro_db();
-if ($pdo !== null && !auth_check()) {
-    header('Location: login.php');
-    exit;
-}
+$pdo = agro_page_bootstrap();
 
 $pageTitle = 'Business Overview';
 $activePage = 'dashboard';
 $business = current_business();
+$businessId = (int) $business['id'];
 $rateMaster = default_rate_master();
 
-// Load live tenant-specific work rates when MySQL is online
+$kpis = [
+    'today_work' => 4650.0,
+    'today_katha' => 52.0,
+    'today_count' => 6,
+    'today_expense' => 1150.0,
+    'total_due' => 14850.0,
+    'due_customers' => 11,
+    'advance_balance' => 3200.0,
+];
+
+// Sample preview records when MySQL is offline
+$recentWorks = [
+    ['id' => 0, 'work_date' => date('d M Y'), 'customer_name' => 'Suresh Mandal', 'work_summary' => 'Rotavator · Samar', 'total_katha' => 5, 'expected_amount' => 500, 'paid_amount' => 500, 'due_amount' => 0],
+    ['id' => 0, 'work_date' => date('d M Y'), 'customer_name' => 'Mahesh Yadav', 'work_summary' => 'Cultivator · Samar + Chowki', 'total_katha' => 10, 'expected_amount' => 900, 'paid_amount' => 500, 'due_amount' => 400],
+    ['id' => 0, 'work_date' => date('d M Y', strtotime('-1 day')), 'customer_name' => 'Rajesh Bhagat', 'work_summary' => 'Rotavator · Chas', 'total_katha' => 20, 'expected_amount' => 1600, 'paid_amount' => 1000, 'due_amount' => 600],
+    ['id' => 0, 'work_date' => date('d M Y', strtotime('-1 day')), 'customer_name' => 'Dinesh Jha', 'work_summary' => 'Cultivator · Chas', 'total_katha' => 8.5, 'expected_amount' => 595, 'paid_amount' => 595, 'due_amount' => 0],
+];
+
+// Load live tenant KPIs, work rates, and recent work records when MySQL is online
 if ($pdo !== null) {
     try {
-        $stmt = $pdo->prepare(
-            'SELECT r.id, t.machine_name AS machine, r.operation_name AS work_type, r.rate_per_katha
-             FROM work_rates r
-             INNER JOIN work_types t ON t.id = r.work_type_id
-             WHERE r.business_id = ? AND r.is_active = 1
-             ORDER BY r.id ASC'
-        );
-        $stmt->execute([$business['id']]);
-        $dbRates = $stmt->fetchAll();
+        $dbRates = rate_list_all($pdo, $businessId, true);
         if (!empty($dbRates)) {
-            $rateMaster = array_map(static fn(array $row): array => [
-                'id' => (int) $row['id'],
-                'machine' => (string) $row['machine'],
-                'work_type' => (string) $row['work_type'],
-                'rate_per_katha' => (float) $row['rate_per_katha'],
-            ], $dbRates);
+            $rateMaster = $dbRates;
         }
+        $kpis = work_dashboard_kpis($pdo, $businessId);
+        $recentWorks = work_list($pdo, $businessId, ['limit' => 8]);
     } catch (Throwable $e) {
-        // Keep default rate master if schema has not been imported yet.
+        // Fallback gracefully if tables are not yet imported.
     }
 }
-
-// Sample preview records aligned with Multi-Business SaaS tenants
-$recentWorks = [
-    ['date' => date('d M Y'), 'customer' => 'Suresh Mandal', 'work' => 'Rotavator · Samar', 'land' => '5 कट्ठा (25 Dec)', 'expected' => 500, 'paid' => 500, 'due' => 0],
-    ['date' => date('d M Y'), 'customer' => 'Mahesh Yadav', 'work' => 'Cultivator · Samar + Chowki', 'land' => '10 कट्ठा (50 Dec)', 'expected' => 900, 'paid' => 500, 'due' => 400],
-    ['date' => date('d M Y', strtotime('-1 day')), 'customer' => 'Rajesh Bhagat', 'work' => 'Rotavator · Chas', 'land' => '1 बीघा (20 कट्ठा)', 'expected' => 1600, 'paid' => 1000, 'due' => 600],
-    ['date' => date('d M Y', strtotime('-1 day')), 'customer' => 'Dinesh Jha', 'work' => 'Cultivator · Chas', 'land' => '8 कट्ठा 10 धुर', 'expected' => 595, 'paid' => 595, 'due' => 0],
-];
 
 require __DIR__ . '/includes/layout_header.php';
 ?>
@@ -63,8 +61,8 @@ require __DIR__ . '/includes/layout_header.php';
             <div class="d-flex justify-content-between align-items-start">
                 <div>
                     <div class="small text-muted fw-medium">आज का काम और कमाई</div>
-                    <div class="agro-kpi-value text-dark mt-1"><?= format_inr(4650) ?></div>
-                    <div class="small text-success mt-1"><i class="bi bi-check-circle me-1"></i>6 खेत · 52 कट्ठा</div>
+                    <div class="agro-kpi-value text-dark mt-1"><?= format_inr((float) $kpis['today_work']) ?></div>
+                    <div class="small text-success mt-1"><i class="bi bi-check-circle me-1"></i><?= (int) $kpis['today_count'] ?> खेत · <?= e((string) $kpis['today_katha']) ?> कट्ठा</div>
                 </div>
                 <div class="agro-kpi-icon bg-success-subtle text-success">
                     <i class="bi bi-tractor"></i>
@@ -78,8 +76,8 @@ require __DIR__ . '/includes/layout_header.php';
             <div class="d-flex justify-content-between align-items-start">
                 <div>
                     <div class="small text-muted fw-medium">आज का खर्च (Diesel/Driver)</div>
-                    <div class="agro-kpi-value text-dark mt-1"><?= format_inr(1150) ?></div>
-                    <div class="small text-warning-emphasis mt-1"><i class="bi bi-fuel-pump me-1"></i>डीजल ₹900 · ड्राइवर ₹250</div>
+                    <div class="agro-kpi-value text-dark mt-1"><?= format_inr((float) $kpis['today_expense']) ?></div>
+                    <div class="small text-warning-emphasis mt-1"><i class="bi bi-fuel-pump me-1"></i>Tractor &amp; Driver Expenses</div>
                 </div>
                 <div class="agro-kpi-icon bg-warning-subtle text-warning-emphasis">
                     <i class="bi bi-wallet2"></i>
@@ -93,8 +91,8 @@ require __DIR__ . '/includes/layout_header.php';
             <div class="d-flex justify-content-between align-items-start">
                 <div>
                     <div class="small text-muted fw-medium">कुल बकाया राशि (Due)</div>
-                    <div class="agro-kpi-value text-danger mt-1"><?= format_inr(14850) ?></div>
-                    <div class="small text-muted mt-1"><i class="bi bi-people me-1"></i>11 ग्राहकों पर बकाया</div>
+                    <div class="agro-kpi-value text-danger mt-1"><?= format_inr((float) $kpis['total_due']) ?></div>
+                    <div class="small text-muted mt-1"><i class="bi bi-people me-1"></i><?= (int) $kpis['due_customers'] ?> ग्राहकों पर बकाया</div>
                 </div>
                 <div class="agro-kpi-icon bg-danger-subtle text-danger">
                     <i class="bi bi-exclamation-circle"></i>
@@ -108,7 +106,7 @@ require __DIR__ . '/includes/layout_header.php';
             <div class="d-flex justify-content-between align-items-start">
                 <div>
                     <div class="small text-muted fw-medium">Advance प्राप्त राशि</div>
-                    <div class="agro-kpi-value text-primary mt-1"><?= format_inr(3200) ?></div>
+                    <div class="agro-kpi-value text-primary mt-1"><?= format_inr((float) $kpis['advance_balance']) ?></div>
                     <div class="small text-muted mt-1"><i class="bi bi-shield-check me-1"></i>अलग Advance खाते में</div>
                 </div>
                 <div class="agro-kpi-icon bg-primary-subtle text-primary">
@@ -200,10 +198,13 @@ require __DIR__ . '/includes/layout_header.php';
         <div class="agro-card p-3 p-md-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
-                    <h2 class="h6 fw-bold mb-0">हाल के काम (Recent Daily Work Preview)</h2>
-                    <div class="small text-muted">Phase 3 में MySQL CRUD, Customer Hisab और Payment Split से जुड़ेगा</div>
+                    <h2 class="h6 fw-bold mb-0">हाल के काम (Recent Daily Work)</h2>
+                    <div class="small text-muted"><?= $pdo !== null ? 'Live MySQL tenant records' : 'Demo Preview (MySQL offline)' ?></div>
                 </div>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Phase 1 Shell</span>
+                <div class="d-flex gap-2">
+                    <a href="work.php" class="btn btn-success btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Work</a>
+                    <a href="work_history.php" class="btn btn-outline-secondary btn-sm">View All</a>
+                </div>
             </div>
 
             <div class="table-responsive">
@@ -213,30 +214,34 @@ require __DIR__ . '/includes/layout_header.php';
                         <th>Date</th>
                         <th>Customer</th>
                         <th>Work Type</th>
-                        <th>Area</th>
+                        <th class="text-end">Katha</th>
                         <th class="text-end">Expected</th>
                         <th class="text-end">Paid</th>
                         <th class="text-end">Due</th>
                     </tr>
                     </thead>
                     <tbody>
-                    <?php foreach ($recentWorks as $row): ?>
-                        <tr>
-                            <td class="text-muted text-nowrap"><?= e($row['date']) ?></td>
-                            <td class="fw-medium"><?= e($row['customer']) ?></td>
-                            <td><?= e($row['work']) ?></td>
-                            <td class="text-nowrap"><?= e($row['land']) ?></td>
-                            <td class="text-end agro-num"><?= format_inr((float) $row['expected']) ?></td>
-                            <td class="text-end text-success agro-num"><?= format_inr((float) $row['paid']) ?></td>
-                            <td class="text-end agro-num">
-                                <?php if ($row['due'] > 0): ?>
-                                    <span class="badge bg-danger-subtle text-danger"><?= format_inr((float) $row['due']) ?></span>
-                                <?php else: ?>
-                                    <span class="badge bg-success-subtle text-success">Settled</span>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
+                    <?php if (empty($recentWorks)): ?>
+                        <tr><td colspan="7" class="text-center text-muted py-4">अभी कोई काम दर्ज नहीं है। <a href="work.php">पहला काम जोड़ें</a>।</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($recentWorks as $row): ?>
+                            <tr>
+                                <td class="text-muted text-nowrap"><?= e((string) $row['work_date']) ?></td>
+                                <td class="fw-medium"><?= e((string) $row['customer_name']) ?></td>
+                                <td><?= e((string) $row['work_summary']) ?></td>
+                                <td class="text-end text-nowrap agro-num"><?= e((string) $row['total_katha']) ?></td>
+                                <td class="text-end agro-num"><?= format_inr((float) $row['expected_amount']) ?></td>
+                                <td class="text-end text-success agro-num"><?= format_inr((float) $row['paid_amount']) ?></td>
+                                <td class="text-end agro-num">
+                                    <?php if ((float) $row['due_amount'] > 0): ?>
+                                        <span class="badge bg-danger-subtle text-danger"><?= format_inr((float) $row['due_amount']) ?></span>
+                                    <?php else: ?>
+                                        <span class="badge bg-success-subtle text-success">Settled</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                     </tbody>
                 </table>
             </div>
