@@ -189,3 +189,28 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 1. Implemented `sync_service.php` (`sync_pull_snapshot()`, `sync_push_batch()`), `api/v1/dashboard.php`, `api/v1/sync.php`, and `api/v1/auth/logout.php` with `api_revoke_token()`.
 2. Scaffolded Native Android (Kotlin + Material 3 Jetpack Compose) app in `android/` featuring `AgroApiClient`, SQLite-backed `OfflineSyncStore`, `SaharsaCalculator` (with JUnit tests), and Light Professional `LoginScreen` + `DashboardScreen`.
 3. Updated `.htaccess` to block direct HTTP access to `android/`, updated `.gitignore`, guarded CI APK build on `gradle-wrapper.jar` presence, and verified sync + token revocation in `tests/phase7_test.php`.
+
+---
+
+## [ISSUE-008] Android Gradle Wrapper & Java 11 / SDK 34 Build Compatibility
+- **Status:** `RESOLVED`
+- **Module:** Android Build (`android/`, `.github/workflows/release.yml`, `.gitignore`)
+- **Severity:** High (Build Failure)
+- **Files Created / Modified:**
+  - `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/gradle-wrapper.jar`, `android/gradle/wrapper/gradle-wrapper.properties`
+  - `android/build.gradle.kts`, `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/proguard-rules.pro`
+  - `android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt`
+  - `.github/workflows/release.yml`, `.gitignore`
+
+### Problem Statement
+1. Building `android/` failed with `Minimum supported Gradle version is 8.7. Current version is 7.4` because no Gradle Wrapper existed and Android Studio fell back to bundled Gradle 7.4.
+2. Local Android Studio JDK is Java 11 (`jbr`) and installed SDK is `android-34`, whereas AGP `8.5.2` required Java 17 and `compileSdk = 35`.
+
+### Root Cause
+- Missing `android/gradle/wrapper/` distribution files and AGP/Kotlin/Compose versions misaligned with the installed Java 11 / SDK 34 environment.
+
+### Resolution
+1. Generated official Gradle Wrapper (`gradle-7.5-bin.zip`) in `android/` (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`, `gradle-wrapper.properties`).
+2. Aligned `android/build.gradle.kts` (`AGP 7.4.2`, `Kotlin 1.8.22`), `android/app/build.gradle.kts` (`compileSdk 34`, `JavaVersion.VERSION_11`, `compose-bom:2023.06.01`), `android/gradle.properties` (`android.suppressUnsupportedCompileSdk=34`), and `.github/workflows/release.yml` (JDK 11).
+3. Replaced Compose 1.5 `mutableIntStateOf` with `mutableStateOf` in `DashboardScreen.kt` and added `android/app/proguard-rules.pro` and `android/.idea/` ignore rule.
+4. Verified full local build with `gradlew.bat testDebugUnitTest assembleDebug` (`BUILD SUCCESSFUL`).
