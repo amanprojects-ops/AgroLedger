@@ -12,5 +12,5 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(\.git|\.github|\.vscode|config|database|includes|scripts|storage|tests)/ - [F,L]
+    RewriteRule ^(\.git|\.github|\.vscode|android|config|database|includes|scripts|storage|tests)/ - [F,L]
 </IfModule>
