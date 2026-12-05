@@ -1,8 +1,19 @@
 # AgroLedger Changelog
 
+## [v0.5.0] - 2026-12-05 (New Feature)
+- Phase 5 Reports: Daily, Monthly, Income vs Expense, Customer Due, Work Type, Excel/PDF Export
+
+### Changes since v0.4.0
+- test: add tests/phase5_test.php (f126d5e)
+- feat: add reports.php (2e54b94)
+- feat(core): add includes/services/report_service.php (08272ae)
+- feat(api): add api/v1/reports.php (2c1f139)
+- feat(core): update includes/helpers.php (9e8fb06)
+- style(ui): update assets/css/app.css (6f97b65)
+- docs: update ISSUES.md (f4ac4c4)
+
 ## [v0.4.0] - 2026-12-05 (New Feature)
 - Phase 4 Accounts: Expenses, Payments, Separate Advance, Due List
-
 ### Changes since v0.3.0
 - test: add tests/phase4_test.php (3a69eeb)
 - feat: add payments.php (1371549)
@@ -16,7 +27,6 @@
 - feat(core): update includes/helpers.php (48cc952)
 - feat(ui): update assets/js/app.js (473db9c)
 - docs: update ISSUES.md (9df468c)
-
 ## [v0.3.0] - 2026-12-05 (New Feature)
 - Phase 3 Core Management: Customers, Daily Work, Land Measurement, Rate Master
 ### Changes since v0.2.0
