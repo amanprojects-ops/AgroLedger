@@ -1,8 +1,25 @@
 # AgroLedger Changelog
 
+## [v0.7.1] - 2026-12-05 (Bug Fix / Issue Resolution)
+- Fix Android Gradle wrapper 7.5, AGP 7.4.2, and Java 11 compatibility
+
+### Changes since v0.7.0
+- chore(scripts): add android/gradlew.bat (ce689d0)
+- feat: add android/gradlew (d0de726)
+- feat: add android/gradle/wrapper/gradle-wrapper.properties (3be4281)
+- feat: add android/gradle/wrapper/gradle-wrapper.jar (d40068e)
+- feat: add android/app/proguard-rules.pro (bdc6e96)
+- feat: update android/gradle.properties (eabf1a7)
+- feat: update android/build.gradle.kts (5c63beb)
+- feat: update android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt (a1757d5)
+- feat: update android/app/build.gradle.kts (e2c0f12)
+- docs: update ISSUES.md (f62de38)
+- chore(git): update .gitignore (a02315a)
+- ci: update .github/workflows/release.yml (dd37333)
+- docs: add README.md (10b3e92)
+
 ## [v0.7.0] - 2026-12-05 (New Feature)
 - Phase 7 Android Integration: Offline Sync REST APIs and Kotlin Compose App
-
 ### Changes since v0.6.0
 - test: add tests/phase7_test.php (9d1600c)
 - feat(core): add includes/services/sync_service.php (8acdf26)
@@ -29,7 +46,6 @@
 - chore(security): update .htaccess (54a476a)
 - chore(git): update .gitignore (7a89b29)
 - ci: update .github/workflows/release.yml (5c91d83)
-
 ## [v0.6.0] - 2026-12-05 (New Feature)
 - Phase 6 Settings, Security, Validation, Backup and Restore
 ### Changes since v0.5.0
