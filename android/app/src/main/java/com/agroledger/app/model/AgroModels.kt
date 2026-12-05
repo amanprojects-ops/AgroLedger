@@ -1,5 +1,23 @@
 package com.agroledger.app.model
 
+enum class ServerPreset(val label: String, val defaultUrl: String) {
+    EMULATOR("Emulator", "http://10.0.2.2/AgroLedger/api/v1"),
+    USB_LOCAL("USB / Local", "http://127.0.0.1/AgroLedger/api/v1"),
+    LAN_WIFI("Wi-Fi LAN", "http://192.168.1.100/AgroLedger/api/v1"),
+    CUSTOM("Live / Custom", "https://")
+}
+
+enum class SyncMode(val label: String) {
+    AUTO("Auto (Online + Offline Fallback)"),
+    OFFLINE_QUEUE("Offline Queue Only")
+}
+
+data class ApiHealthStatus(
+    val version: String,
+    val dbConnected: Boolean,
+    val databaseName: String
+)
+
 data class AuthSession(
     val accessToken: String,
     val baseUrl: String,
@@ -46,6 +64,24 @@ data class WorkRecordItem(
     val expectedAmount: Double,
     val paidAmount: Double,
     val dueAmount: Double
+)
+
+data class ExpenseItem(
+    val id: Int,
+    val expenseDate: String,
+    val category: String,
+    val title: String,
+    val amount: Double,
+    val note: String
+)
+
+data class ReportSummary(
+    val totalWorkAmount: Double = 0.0,
+    val totalKatha: Double = 0.0,
+    val workCount: Int = 0,
+    val totalCollected: Double = 0.0,
+    val totalExpense: Double = 0.0,
+    val netProfit: Double = 0.0
 )
 
 data class OfflineOperation(
