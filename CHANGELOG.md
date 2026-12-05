@@ -1,8 +1,19 @@
 # AgroLedger Changelog
 
+## [v0.6.0] - 2026-12-05 (New Feature)
+- Phase 6 Settings, Security, Validation, Backup and Restore
+
+### Changes since v0.5.0
+- test: add tests/phase6_test.php (9af302e)
+- feat: add settings.php (36a4cce)
+- feat(core): add includes/services/settings_service.php (92e96b3)
+- feat(api): add api/v1/settings.php (6f56673)
+- feat(core): update includes/land_measurement.php (1e62408)
+- feat(core): update includes/helpers.php (e74b0dc)
+- docs: update ISSUES.md (e1264fd)
+
 ## [v0.5.0] - 2026-12-05 (New Feature)
 - Phase 5 Reports: Daily, Monthly, Income vs Expense, Customer Due, Work Type, Excel/PDF Export
-
 ### Changes since v0.4.0
 - test: add tests/phase5_test.php (f126d5e)
 - feat: add reports.php (2e54b94)
@@ -11,7 +22,6 @@
 - feat(core): update includes/helpers.php (9e8fb06)
 - style(ui): update assets/css/app.css (6f97b65)
 - docs: update ISSUES.md (f4ac4c4)
-
 ## [v0.4.0] - 2026-12-05 (New Feature)
 - Phase 4 Accounts: Expenses, Payments, Separate Advance, Due List
 ### Changes since v0.3.0
