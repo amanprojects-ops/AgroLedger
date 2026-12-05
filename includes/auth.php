@@ -61,7 +61,7 @@ function auth_establish_session(array $userRow, array $businessRow): array
         'role' => (string) $userRow['role'],
         'business_code' => (string) $businessRow['business_code'],
         'business_name' => (string) $businessRow['name'],
-        'district' => (string) ($businessRow['district'] ?? ''),
+        'district' => (string) ($businessRow['district'] ?? 'saharsa'),
         'plan' => ucfirst((string) ($businessRow['plan_tier'] ?? 'starter')) . ' SaaS',
         'demo_mode' => false,
     ];
@@ -317,4 +317,20 @@ function api_authenticate_bearer(PDO $pdo, ?string $authHeader = null): ?array
     $upd->execute([date('Y-m-d H:i:s'), (int) $row['token_id']]);
 
     return $row;
+}
+
+/**
+ * Revoke a Bearer API token on logout.
+ */
+function api_revoke_token(PDO $pdo, ?string $authHeader = null): bool
+{
+    $header = $authHeader ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
+    if (!preg_match('/^\s*Bearer\s+([A-Za-z0-9]+)\s*$/i', $header, $matches)) {
+        return false;
+    }
+
+    $tokenHash = hash('sha256', $matches[1]);
+    $del = $pdo->prepare('DELETE FROM api_tokens WHERE token_hash = ?');
+    $del->execute([$tokenHash]);
+    return $del->rowCount() > 0;
 }
