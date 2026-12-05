@@ -51,11 +51,24 @@ function demo_businesses(): array
 
 /**
  * Resolve current Multi-Business SaaS tenant context.
+ * Uses authenticated session tenant first; falls back to demo tenants when DB is offline.
  *
  * @return array{id:int,code:string,name:string,owner:string,plan:string,district:string}
  */
 function current_business(): array
 {
+    if (!empty($_SESSION['auth_user']) && is_array($_SESSION['auth_user'])) {
+        $auth = $_SESSION['auth_user'];
+        return [
+            'id' => (int) $auth['business_id'],
+            'code' => (string) $auth['business_code'],
+            'name' => (string) $auth['business_name'],
+            'owner' => (string) $auth['name'],
+            'plan' => (string) ($auth['plan'] ?? 'SaaS'),
+            'district' => (string) ($auth['district'] ?? 'Saharsa, Bihar'),
+        ];
+    }
+
     $tenants = demo_businesses();
     $requestedId = isset($_GET['business_id']) ? (int) $_GET['business_id'] : (int) ($_SESSION['business_id'] ?? 1);
 
