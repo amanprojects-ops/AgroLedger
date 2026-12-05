@@ -1,0 +1,105 @@
+<?php
+/**
+ * AgroLedger - Phase 5 Reports & Export Tests
+ */
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/config/app.php';
+require_once dirname(__DIR__) . '/includes/auth.php';
+require_once dirname(__DIR__) . '/includes/services/customer_service.php';
+require_once dirname(__DIR__) . '/includes/services/work_service.php';
+require_once dirname(__DIR__) . '/includes/services/expense_service.php';
+require_once dirname(__DIR__) . '/includes/services/report_service.php';
+
+function assert_p5(bool $cond, string $label): void
+{
+    if (!$cond) {
+        fwrite(STDERR, "[FAIL] {$label}" . PHP_EOL);
+        exit(1);
+    }
+    echo "[PASS] {$label}" . PHP_EOL;
+}
+
+$pdo = new PDO('sqlite::memory:', null, null, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
+
+$pdo->exec('
+CREATE TABLE businesses (id INTEGER PRIMARY KEY AUTOINCREMENT, business_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, owner_name TEXT NOT NULL, phone TEXT NOT NULL, district TEXT, plan_tier TEXT DEFAULT "starter", status TEXT DEFAULT "active");
+CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, password_hash TEXT NOT NULL, role TEXT DEFAULT "owner", is_active INTEGER DEFAULT 1);
+CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT, village TEXT, notes TEXT, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE work_types (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, machine_name TEXT NOT NULL, description TEXT, is_active INTEGER DEFAULT 1);
+CREATE TABLE work_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, work_type_id INTEGER NOT NULL, operation_name TEXT NOT NULL, rate_per_katha REAL NOT NULL, is_active INTEGER DEFAULT 1);
+CREATE TABLE land_measurements (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, customer_id INTEGER, plot_label TEXT, bigha REAL, katha REAL, dhur REAL, total_katha REAL, total_decimal REAL);
+CREATE TABLE work_records (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, customer_id INTEGER NOT NULL, work_rate_id INTEGER, land_measurement_id INTEGER, work_date TEXT NOT NULL, work_summary TEXT NOT NULL, total_katha REAL NOT NULL, rate_per_katha REAL NOT NULL, expected_amount REAL NOT NULL, paid_amount REAL NOT NULL, due_amount REAL NOT NULL, note TEXT, created_by INTEGER);
+CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, expense_date TEXT NOT NULL, category TEXT, title TEXT, amount REAL, note TEXT, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, customer_id INTEGER NOT NULL, work_record_id INTEGER, payment_date TEXT NOT NULL, amount REAL NOT NULL, payment_mode TEXT, note TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE advances (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, customer_id INTEGER NOT NULL, advance_date TEXT NOT NULL, amount REAL NOT NULL, adjusted_amount REAL NOT NULL DEFAULT 0, note TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, setting_key TEXT NOT NULL, setting_value TEXT);
+CREATE TABLE audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER, user_id INTEGER, action TEXT NOT NULL, details TEXT, ip_address TEXT);
+');
+
+$reg1 = auth_register_business($pdo, ['business_name' => 'Report Agro', 'owner_name' => 'Owner 1', 'phone' => '9800000011', 'password' => 'pass123']);
+$reg2 = auth_register_business($pdo, ['business_name' => 'Isolated Agro', 'owner_name' => 'Owner 2', 'phone' => '9800000022', 'password' => 'pass123']);
+$b1 = (int) $reg1['user']['business_id'];
+$b2 = (int) $reg2['user']['business_id'];
+
+$c1 = customer_create($pdo, $b1, ['name' => 'Ramesh Mandal']);
+$c2 = customer_create($pdo, $b2, ['name' => 'Other Tenant']);
+$rates1 = rate_list_all($pdo, $b1, true);
+$rates2 = rate_list_all($pdo, $b2, true);
+
+// Business 1: 2 works (₹1000 + ₹500 = ₹1500), ₹900 paid, ₹400 expense -> Net Profit ₹1100
+work_create($pdo, $b1, 1, [
+    'customer_id' => $c1['id'],
+    'work_rate_id' => $rates1[1]['id'],
+    'work_date' => '2026-12-01',
+    'katha' => 10,
+    'rate_per_katha' => 100,
+    'paid_amount' => 600,
+    'work_summary' => 'Rotavator · Samar',
+]);
+work_create($pdo, $b1, 1, [
+    'customer_id' => $c1['id'],
+    'work_rate_id' => $rates1[0]['id'],
+    'work_date' => '2026-12-05',
+    'katha' => 5,
+    'rate_per_katha' => 100,
+    'paid_amount' => 300,
+    'work_summary' => 'Rotavator · Samar',
+]);
+expense_create($pdo, $b1, 1, ['expense_date' => '2026-12-05', 'category' => 'tractor', 'title' => 'Diesel', 'amount' => 400]);
+
+// Business 2 data must never leak into Business 1 reports
+work_create($pdo, $b2, 2, [
+    'customer_id' => $c2['id'],
+    'work_rate_id' => $rates2[0]['id'],
+    'work_date' => '2026-12-05',
+    'katha' => 20,
+    'rate_per_katha' => 100,
+    'paid_amount' => 0,
+]);
+
+// 1. Summary metrics
+$sum = report_summary_metrics($pdo, $b1, '2026-12-01', '2026-12-31');
+assert_p5($sum['total_work_amount'] === 1500.0 && $sum['total_collected'] === 900.0 && $sum['total_expense'] === 400.0 && $sum['net_profit'] === 1100.0, 'Summary metrics accurate and tenant-isolated');
+
+// 2. Daily breakdown
+$daily = report_daily_breakdown($pdo, $b1, '2026-12-01', '2026-12-31');
+assert_p5(count($daily) === 2 && $daily[0]['date'] === '2026-12-05' && $daily[0]['net_profit'] === 100.0, 'Daily report sorted newest-first with net profit');
+
+// 3. Monthly breakdown
+$monthly = report_monthly_breakdown($pdo, $b1, 2026);
+assert_p5(count($monthly) === 12 && $monthly[11]['month'] === '2026-12' && $monthly[11]['work_amount'] === 1500.0, 'Monthly report aggregates December 2026 accurately');
+
+// 4. Work Type breakdown
+$wt = report_by_work_type($pdo, $b1, '2026-12-01', '2026-12-31');
+assert_p5(count($wt) === 1 && $wt[0]['jobs'] === 2 && $wt[0]['total_katha'] === 15.0 && $wt[0]['expected_amount'] === 1500.0, 'Work Type report groups jobs and Katha');
+
+// 5. CSV export with UTF-8 BOM
+$csv = report_build_csv(['Date', 'Net Profit'], [['2026-12-05', 100]]);
+assert_p5(str_starts_with($csv, "\xEF\xBB\xBF") && str_contains($csv, '2026-12-05,100'), 'CSV builder includes UTF-8 BOM for Excel');
+
+echo 'All AgroLedger Phase 5 report tests passed.' . PHP_EOL;
