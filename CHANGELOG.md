@@ -1,8 +1,37 @@
 # AgroLedger Changelog
 
+## [v0.7.0] - 2026-12-05 (New Feature)
+- Phase 7 Android Integration: Offline Sync REST APIs and Kotlin Compose App
+
+### Changes since v0.6.0
+- test: add tests/phase7_test.php (9d1600c)
+- feat(core): add includes/services/sync_service.php (8acdf26)
+- feat(api): add api/v1/sync.php (15c7df2)
+- feat(api): add api/v1/dashboard.php (4ba95de)
+- feat(api): add api/v1/auth/logout.php (945649e)
+- feat: add android/settings.gradle.kts (adde0b9)
+- feat: add android/gradle.properties (c1da56f)
+- feat: add android/build.gradle.kts (24c7fce)
+- feat: add android/app/src/test/java/com/agroledger/app/SaharsaCalculatorTest.kt (9faa096)
+- feat: add android/app/src/main/java/com/agroledger/app/util/SaharsaCalculator.kt (25dd2eb)
+- feat: add android/app/src/main/java/com/agroledger/app/ui/theme/AgroTheme.kt (4c773ae)
+- feat: add android/app/src/main/java/com/agroledger/app/ui/screens/LoginScreen.kt (dc78628)
+- feat: add android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt (a5508f5)
+- feat: add android/app/src/main/java/com/agroledger/app/model/AgroModels.kt (a0be24a)
+- feat: add android/app/src/main/java/com/agroledger/app/data/OfflineSyncStore.kt (e7acf06)
+- feat: add android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt (9e27df6)
+- feat: add android/app/src/main/java/com/agroledger/app/MainActivity.kt (8c29749)
+- feat: add android/app/src/main/AndroidManifest.xml (0611c4c)
+- feat: add android/app/build.gradle.kts (f763fda)
+- docs: add android/README.md (e80c2a1)
+- feat(core): update includes/auth.php (a305ee9)
+- docs: update ISSUES.md (c311718)
+- chore(security): update .htaccess (54a476a)
+- chore(git): update .gitignore (7a89b29)
+- ci: update .github/workflows/release.yml (5c91d83)
+
 ## [v0.6.0] - 2026-12-05 (New Feature)
 - Phase 6 Settings, Security, Validation, Backup and Restore
-
 ### Changes since v0.5.0
 - test: add tests/phase6_test.php (9af302e)
 - feat: add settings.php (36a4cce)
@@ -11,7 +40,6 @@
 - feat(core): update includes/land_measurement.php (1e62408)
 - feat(core): update includes/helpers.php (e74b0dc)
 - docs: update ISSUES.md (e1264fd)
-
 ## [v0.5.0] - 2026-12-05 (New Feature)
 - Phase 5 Reports: Daily, Monthly, Income vs Expense, Customer Due, Work Type, Excel/PDF Export
 ### Changes since v0.4.0
