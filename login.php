@@ -1,14 +1,66 @@
 <?php
 /**
- * AgroLedger - Phase 1 Light Professional Multi-Business SaaS Login Screen
+ * AgroLedger - Multi-Business SaaS Login
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/auth.php';
 
-$tenants = demo_businesses();
+if (auth_check()) {
+    header('Location: index.php');
+    exit;
+}
+
+$pdo = agro_db();
+$error = null;
+$flash = flash_get();
+$businessCode = strtoupper(trim((string) ($_POST['business_code'] ?? 'SHS-AGRO-01')));
+$phone = trim((string) ($_POST['phone'] ?? '9800000001'));
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
+        $error = 'Security token expired. कृपया दोबारा प्रयास करें।';
+    } elseif ($pdo !== null) {
+        $result = auth_login($pdo, $businessCode, $phone, (string) ($_POST['password'] ?? ''));
+        if ($result['ok']) {
+            flash_set('success', 'Welcome back, ' . ($result['user']['name'] ?? 'Owner') . '!');
+            header('Location: index.php');
+            exit;
+        }
+        $error = $result['error'];
+    } else {
+        // Fallback Demo Preview session when XAMPP MySQL has not been started yet
+        $matchedTenant = null;
+        foreach (demo_businesses() as $tenant) {
+            if (strcasecmp($tenant['code'], $businessCode) === 0) {
+                $matchedTenant = $tenant;
+                break;
+            }
+        }
+        if ($matchedTenant === null) {
+            $matchedTenant = demo_businesses()[0];
+        }
+        $_SESSION['auth_user'] = [
+            'id' => 0,
+            'business_id' => $matchedTenant['id'],
+            'name' => $matchedTenant['owner'],
+            'phone' => sanitize_phone($phone) ?: '9800000001',
+            'role' => 'owner',
+            'business_code' => $matchedTenant['code'],
+            'business_name' => $matchedTenant['name'],
+            'district' => $matchedTenant['district'],
+            'plan' => $matchedTenant['plan'],
+            'demo_mode' => true,
+        ];
+        $_SESSION['business_id'] = $matchedTenant['id'];
+        flash_set('warning', 'Demo Preview Mode active (MySQL offline). Database features ke liye XAMPP MySQL start karein.');
+        header('Location: index.php');
+        exit;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,43 +78,61 @@ $tenants = demo_businesses();
 <body>
 <div class="agro-login-wrap">
     <div class="agro-login-card p-4 p-md-5">
-        <div class="d-flex align-items-center gap-3 mb-4">
-            <div class="agro-brand-icon">
-                <i class="bi bi-leaf-fill"></i>
+        <div class="d-flex align-items-center justify-content-between mb-4">
+            <div class="d-flex align-items-center gap-3">
+                <div class="agro-brand-icon">
+                    <i class="bi bi-leaf-fill"></i>
+                </div>
+                <div>
+                    <h1 class="h4 fw-bold mb-0"><?= e(AGRO_APP_NAME) ?></h1>
+                    <div class="small text-muted">Multi-Business SaaS · v<?= e(agro_version()) ?></div>
+                </div>
             </div>
-            <div>
-                <h1 class="h4 fw-bold mb-0"><?= e(AGRO_APP_NAME) ?></h1>
-                <div class="small text-muted">Multi-Business SaaS · v<?= e(agro_version()) ?></div>
-            </div>
+            <span class="badge rounded-pill <?= $pdo !== null ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis' ?> border">
+                <?= $pdo !== null ? 'MySQL Online' : 'Demo Mode' ?>
+            </span>
         </div>
 
-        <form action="index.php" method="get">
+        <?php if ($flash): ?>
+            <div class="alert alert-<?= e($flash['type']) ?> py-2 small"><?= e($flash['message']) ?></div>
+        <?php endif; ?>
+
+        <?php if ($error): ?>
+            <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i><?= e($error) ?></div>
+        <?php endif; ?>
+
+        <form action="login.php" method="post" novalidate>
+            <?= csrf_field() ?>
+
             <div class="mb-3">
-                <label for="businessSelect" class="form-label small fw-semibold">Business Workspace (SaaS Tenant)</label>
-                <select id="businessSelect" name="business_id" class="form-select">
-                    <?php foreach ($tenants as $tenant): ?>
-                        <option value="<?= (int) $tenant['id'] ?>">
-                            <?= e($tenant['name']) ?> (<?= e($tenant['code']) ?>)
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+                <label for="businessCodeInput" class="form-label small fw-semibold">Business Workspace Code</label>
+                <input type="text" id="businessCodeInput" name="business_code" class="form-control text-uppercase" value="<?= e($businessCode) ?>" placeholder="e.g. SHS-AGRO-01" required>
             </div>
 
             <div class="mb-3">
-                <label for="phoneInput" class="form-label small fw-semibold">Mobile Number / Username</label>
-                <input type="text" id="phoneInput" class="form-control" placeholder="e.g. 9800000001" value="9800000001">
+                <label for="phoneInput" class="form-label small fw-semibold">Mobile Number</label>
+                <input type="text" id="phoneInput" name="phone" class="form-control" value="<?= e($phone) ?>" placeholder="10-digit mobile number" required>
             </div>
 
             <div class="mb-4">
                 <label for="passwordInput" class="form-label small fw-semibold">Password</label>
-                <input type="password" id="passwordInput" class="form-control" placeholder="••••••••" value="demo1234">
-                <div class="form-text">Phase 2 में MySQL `users` table + `password_hash()` से जुड़ा जाएगा।</div>
+                <input type="password" id="passwordInput" name="password" class="form-control" placeholder="••••••••" value="<?= $pdo === null ? 'demo1234' : '' ?>" required>
+                <div class="form-text">
+                    Demo Tenant: <code>SHS-AGRO-01</code> · Mobile: <code>9800000001</code> · Pass: <code>demo1234</code>
+                </div>
             </div>
 
-            <button type="submit" class="btn btn-success w-100 fw-semibold py-2">
-                <i class="bi bi-box-arrow-in-right me-1"></i>Open Business Dashboard
+            <button type="submit" class="btn btn-success w-100 fw-semibold py-2 mb-3">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Sign In to Workspace
             </button>
         </form>
+
+        <div class="text-center pt-3 border-top small">
+            नया ट्रैक्टर / कृषि बिजनेस शुरू करना चाहते हैं?
+            <a href="register.php" class="fw-semibold text-success text-decoration-none d-block mt-1">
+                Register New SaaS Business <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
     </div>
 </div>
 </body>
