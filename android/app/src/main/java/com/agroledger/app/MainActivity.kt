@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.agroledger.app.data.AgroApiClient
 import com.agroledger.app.data.OfflineSyncStore
+import com.agroledger.app.data.SessionStore
 import com.agroledger.app.model.AuthSession
 import com.agroledger.app.ui.screens.DashboardScreen
 import com.agroledger.app.ui.screens.LoginScreen
@@ -20,15 +21,17 @@ class MainActivity : ComponentActivity() {
 
         val apiClient = AgroApiClient()
         val offlineStore = OfflineSyncStore(applicationContext)
+        val sessionStore = SessionStore(applicationContext)
 
         setContent {
             AgroTheme {
-                var session by remember { mutableStateOf<AuthSession?>(null) }
+                var session by remember { mutableStateOf<AuthSession?>(sessionStore.loadSession()) }
 
                 val activeSession = session
                 if (activeSession == null) {
                     LoginScreen(
                         apiClient = apiClient,
+                        sessionStore = sessionStore,
                         onLoginSuccess = { session = it }
                     )
                 } else {
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
                         session = activeSession,
                         apiClient = apiClient,
                         offlineStore = offlineStore,
+                        sessionStore = sessionStore,
                         onLogout = { session = null }
                     )
                 }
