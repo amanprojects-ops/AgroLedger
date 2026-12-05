@@ -231,7 +231,7 @@ if "%CUR_VER:~0,1%"=="v" set "CUR_VER=%CUR_VER:~1%"
 if "%CUR_VER%"=="" set "CUR_VER=0.1.0"
 
 set "LATEST_TAG=none"
-for /f "delims=" %%T in ('git describe --tags --abbrev=0 2^>nul') do set "LATEST_TAG=%%T"
+for /f "delims=" %%T in ('git describe --tags --abbrev^=0 2^>nul') do set "LATEST_TAG=%%T"
 
 for /f "tokens=1,2,3 delims=." %%A in ("%CUR_VER%") do (
     set /a MAJ=%%A 2>nul
