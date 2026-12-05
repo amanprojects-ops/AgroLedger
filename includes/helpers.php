@@ -99,7 +99,7 @@ function agro_nav_items(): array
         ['key' => 'expenses', 'label' => 'Expenses', 'sublabel' => 'Tractor & Driver', 'icon' => 'bi-fuel-pump', 'href' => 'expenses.php', 'phase' => 'Live'],
         ['key' => 'payments', 'label' => 'Payments & Advance', 'sublabel' => 'Recovery & Advance', 'icon' => 'bi-cash-stack', 'href' => 'payments.php', 'phase' => 'Live'],
         ['key' => 'due_list', 'label' => 'Due List', 'sublabel' => 'बकाया सूची', 'icon' => 'bi-exclamation-circle', 'href' => 'due_list.php', 'phase' => 'Live'],
-        ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => 'index.php#reports', 'phase' => 'Phase 5'],
+        ['key' => 'reports', 'label' => 'Reports', 'sublabel' => 'PDF & Excel', 'icon' => 'bi-file-earmark-bar-graph', 'href' => 'reports.php', 'phase' => 'Live'],
     ];
 }
 
