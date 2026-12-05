@@ -1,8 +1,24 @@
 # AgroLedger Changelog
 
+## [v0.4.0] - 2026-12-05 (New Feature)
+- Phase 4 Accounts: Expenses, Payments, Separate Advance, Due List
+
+### Changes since v0.3.0
+- test: add tests/phase4_test.php (3a69eeb)
+- feat: add payments.php (1371549)
+- feat(core): add includes/services/payment_service.php (a5a652b)
+- feat(core): add includes/services/expense_service.php (3e91059)
+- feat: add expenses.php (cfec7dd)
+- feat: add due_list.php (6fcf168)
+- feat(api): add api/v1/payments.php (c473b90)
+- feat(api): add api/v1/expenses.php (9086a61)
+- feat: update index.php (cccadc4)
+- feat(core): update includes/helpers.php (48cc952)
+- feat(ui): update assets/js/app.js (473db9c)
+- docs: update ISSUES.md (9df468c)
+
 ## [v0.3.0] - 2026-12-05 (New Feature)
 - Phase 3 Core Management: Customers, Daily Work, Land Measurement, Rate Master
-
 ### Changes since v0.2.0
 - feat: add work_history.php (f3442a3)
 - feat: add work.php (07d5d6a)
@@ -22,7 +38,6 @@
 - feat(ui): update assets/js/app.js (23489eb)
 - docs: update ISSUES.md (a05eb8d)
 - chore(scripts): update scripts/auto_version.bat (4194468)
-
 ## [v0.2.0] - 2026-12-05 (New Feature)
 - Phase 2 Database, Web Installer, Security 
 ### Changes since v0.1.0
