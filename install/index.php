@@ -173,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <?php if ($error !== ''): ?>
-            <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i><?= e($error) ?></div>
+            <div id="agroPageAlert" data-type="error" data-title="Setup Error" data-message="<?= e($error) ?>" hidden></div>
         <?php endif; ?>
 
         <?php if ($currentStep === 1): ?>
@@ -335,5 +335,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
     </div>
 </div>
+<script src="../assets/js/lib/sweetalert2.all.min.js?v=<?= e(agro_version()) ?>"></script>
+<script src="../assets/js/app.js?v=<?= e(agro_version()) ?>"></script>
 </body>
 </html>
