@@ -74,13 +74,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <?php if ($pdo === null): ?>
-            <div class="alert alert-warning py-2 small">
+            <div class="p-2 px-3 rounded-3 bg-warning-subtle border border-warning-subtle text-warning-emphasis small mb-3">
                 <i class="bi bi-database-exclamation me-1"></i>MySQL offline है। Registration सेव करने के लिए XAMPP MySQL चालू करके <code>php database/install.php</code> चलाएं।
             </div>
         <?php endif; ?>
 
         <?php if ($error): ?>
-            <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i><?= e($error) ?></div>
+            <div id="agroPageAlert" data-type="error" data-title="Registration Error" data-message="<?= e($error) ?>" hidden></div>
         <?php endif; ?>
 
         <form action="register.php" method="post" novalidate>
@@ -134,5 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </div>
+<script src="assets/js/lib/sweetalert2.all.min.js?v=<?= e(agro_version()) ?>"></script>
+<script src="assets/js/app.js?v=<?= e(agro_version()) ?>"></script>
 </body>
 </html>
