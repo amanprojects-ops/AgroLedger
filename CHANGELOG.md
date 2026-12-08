@@ -1,8 +1,62 @@
 # AgroLedger Changelog
 
+## [v0.8.1] - 2026-12-08 (Bug Fix / Issue Resolution)
+- Bug Fix / Issue Resolution
+
+### Changes since v0.8.0
+- feat: update register.php (488bfc4)
+- feat: update payments.php (6b19c21)
+- feat: update pay.php (cd6f26d)
+- feat: update login.php (48d2bea)
+- feat: update install/index.php (2ac80bc)
+- feat(core): update includes/layout_header.php (13cea14)
+- feat(core): update includes/layout_footer.php (d4f12ba)
+- feat(core): update includes/helpers.php (ef42ef5)
+- feat(ui): update assets/js/app.js (7fb8329)
+- test: add tests/phase8_test.php (75f695a)
+- feat: add storage/backups/biz_1/agroledger_biz1_20261207_205210.json (e24836f)
+- feat: add pay.php (4340a61)
+- feat(core): add includes/services/payment_link_service.php (8dad78a)
+- feat(ui): add assets/js/lib/sweetalert2.all.min.js (f9bac06)
+- feat(ui): add assets/js/lib/qrcode.min.js (cb9a2a7)
+- feat(api): add api/v1/payment_links.php (227f916)
+- feat: update work_history.php (d6e2c1b)
+- feat: update work.php (b1929e3)
+- feat: update settings.php (287b2be)
+- feat: update register.php (eca18da)
+- feat: update rates.php (b18daf7)
+- feat: update payments.php (717f6a5)
+- feat: update login.php (fe1ccaf)
+- feat: update install/index.php (5549cb8)
+- feat: update index.php (9d55591)
+- feat(core): update includes/services/work_service.php (c56941c)
+- feat(core): update includes/services/sync_service.php (4c19734)
+- feat(core): update includes/services/settings_service.php (6e6955a)
+- feat(core): update includes/services/rate_service.php (092a16c)
+- feat(core): update includes/services/payment_service.php (1b364a2)
+- feat(core): update includes/layout_header.php (8c8dc14)
+- feat(core): update includes/layout_footer.php (b690a80)
+- feat(core): update includes/land_measurement.php (007ac68)
+- feat(core): update includes/db_installer.php (f64bfd7)
+- feat(core): update includes/api_bootstrap.php (1201159)
+- feat: update expenses.php (9de668a)
+- feat: update due_list.php (143e056)
+- feat(db): update database/seed.sql (dd4740b)
+- feat(db): update database/schema.sql (e1d51a2)
+- feat: update customers.php (b4a18f9)
+- chore(config): update config/database.php (7f1ec00)
+- feat(ui): update assets/js/app.js (af06eb3)
+- style(ui): update assets/css/app.css (fc682e0)
+- feat(api): update api/v1/settings.php (4cb6d8f)
+- feat(api): update api/v1/rates.php (c2d100c)
+- feat(api): update api/v1/payments.php (701933f)
+- feat: update android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt (4752ca0)
+- feat: update android/app/src/main/java/com/agroledger/app/model/AgroModels.kt (e382152)
+- feat: update android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt (2c8ed7a)
+- docs: update ISSUES.md (eb6ad76)
+
 ## [v0.8.0] - 2026-12-05 (New Feature)
 - Full Android REST API integration, server presets, and 5-tab Compose UI
-
 ### Changes since v0.7.1
 - feat: add android/app/src/main/java/com/agroledger/app/data/SessionStore.kt (96f9e08)
 - feat: update android/app/src/main/java/com/agroledger/app/ui/screens/LoginScreen.kt (54eb781)
@@ -12,7 +66,6 @@
 - feat: update android/app/src/main/java/com/agroledger/app/MainActivity.kt (d371e7b)
 - feat: update android/app/build.gradle.kts (48e5875)
 - docs: update ISSUES.md (e51af00)
-
 ## [v0.7.1] - 2026-12-05 (Bug Fix / Issue Resolution)
 - Fix Android Gradle wrapper 7.5, AGP 7.4.2, and Java 11 compatibility
 ### Changes since v0.7.0
