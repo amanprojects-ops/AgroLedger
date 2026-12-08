@@ -225,7 +225,7 @@ require __DIR__ . '/includes/layout_header.php';
                         <th>Date</th>
                         <th>Customer</th>
                         <th>Work Type</th>
-                        <th class="text-end">Katha</th>
+                        <th class="text-end">Area / Qty</th>
                         <th class="text-end">Expected</th>
                         <th class="text-end">Paid</th>
                         <th class="text-end">Due</th>
@@ -240,7 +240,15 @@ require __DIR__ . '/includes/layout_header.php';
                                 <td class="text-muted text-nowrap"><?= e((string) $row['work_date']) ?></td>
                                 <td class="fw-medium"><?= e((string) $row['customer_name']) ?></td>
                                 <td><?= e((string) $row['work_summary']) ?></td>
-                                <td class="text-end text-nowrap agro-num"><?= e((string) $row['total_katha']) ?></td>
+                                <td class="text-end text-nowrap agro-num">
+                                    <?php if ((float) $row['total_katha'] > 0): ?>
+                                        <?= e((string) $row['total_katha']) ?> कट्ठा
+                                    <?php elseif ((float) ($row['quantity'] ?? 0) > 0): ?>
+                                        <?= e((string) $row['quantity']) ?> <?= e((string) ($row['unit_label'] ?? '')) ?>
+                                    <?php else: ?>
+                                        Fixed
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-end agro-num"><?= format_inr((float) $row['expected_amount']) ?></td>
                                 <td class="text-end text-success agro-num"><?= format_inr((float) $row['paid_amount']) ?></td>
                                 <td class="text-end agro-num">
