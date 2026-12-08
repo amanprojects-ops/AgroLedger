@@ -1,19 +1,26 @@
 <?php
 /**
  * AgroLedger - Public UPI Payment Link & QR Checkout Page
- * Accessible directly by customers via WhatsApp / SMS link without requiring login.
+ * - With ?token=... : Customer-facing UPI Payment & QR Checkout page (no login needed).
+ * - Without ?token= (if owner logged in) : Redirects to Payments & Payment Links Generator.
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/services/payment_link_service.php';
 
 $pdo = agro_db();
 $token = trim((string) ($_GET['token'] ?? ''));
-$link = ($pdo !== null && $token !== '') ? payment_link_find_by_token($pdo, $token) : null;
 
+if ($token === '' && auth_check()) {
+    header('Location: payments.php#payment-links');
+    exit;
+}
+
+$link = ($pdo !== null && $token !== '') ? payment_link_find_by_token($pdo, $token) : null;
 $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $link['business_name']) : 'Payment Link';
 ?>
 <!DOCTYPE html>
@@ -27,16 +34,18 @@ $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $l
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="assets/css/app.css?v=<?= e(agro_version()) ?>" rel="stylesheet">
+    <link href="<?= e(agro_asset_url('assets/css/app.css')) ?>" rel="stylesheet">
 </head>
 <body>
 <div class="agro-login-wrap">
     <div class="agro-login-card p-4 p-md-5 text-center" style="max-width: 460px;">
         <?php if ($link === null): ?>
             <div class="agro-brand-icon mx-auto mb-3 bg-danger"><i class="bi bi-x-lg"></i></div>
-            <h1 class="h5 fw-bold mb-2">Invalid or Expired Payment Link</h1>
-            <p class="small text-muted mb-3">यह भुगतान लिंक उपलब्ध नहीं है या गलत है। कृपया विक्रेता से नया लिंक मांगें।</p>
-            <a href="login.php" class="btn btn-outline-secondary btn-sm">AgroLedger Home</a>
+            <h1 class="h5 fw-bold mb-2">Invalid or Missing Payment Link</h1>
+            <p class="small text-muted mb-3">यह भुगतान लिंक उपलब्ध नहीं है या गलत है। Payment Link और QR बनाने के लिए अपने खाते में लॉगिन करें।</p>
+            <div class="d-flex justify-content-center gap-2">
+                <a href="login.php" class="btn btn-success btn-sm px-3">Login to Generate Link</a>
+            </div>
         <?php else: ?>
             <?php $status = (string) $link['status']; ?>
             <div class="d-flex align-items-center justify-content-between mb-3 pb-3 border-bottom text-start">
@@ -76,7 +85,7 @@ $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $l
                         <button type="button" id="publicCopyUpiBtn" class="btn btn-outline-secondary btn-sm flex-grow-1">
                             <i class="bi bi-clipboard me-1"></i>Copy UPI: <?= e((string) $link['upi_id']) ?>
                         </button>
-                        <button type="button" id="publicDownloadQrBtn" class="btn btn-outline-primary btn-sm">
+                        <button type="button" id="publicDownloadQrBtn" class="btn btn-outline-primary btn-sm" title="Download QR PNG">
                             <i class="bi bi-download"></i>
                         </button>
                     </div>
@@ -98,8 +107,8 @@ $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $l
     </div>
 </div>
 
-<script src="assets/js/lib/sweetalert2.all.min.js?v=<?= e(agro_version()) ?>"></script>
-<script src="assets/js/lib/qrcode.min.js?v=<?= e(agro_version()) ?>"></script>
+<script src="<?= e(agro_asset_url('assets/js/lib/sweetalert2.all.min.js')) ?>"></script>
+<script src="<?= e(agro_asset_url('assets/js/lib/qrcode.min.js')) ?>"></script>
 <?php if ($link !== null && $link['status'] === 'active'): ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -107,6 +116,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const upiUri = <?= json_encode((string) $link['upi_uri'], JSON_UNESCAPED_SLASHES) ?>;
     const upiId = <?= json_encode((string) $link['upi_id']) ?>;
     const bizName = <?= json_encode((string) $link['business_name']) ?>;
+
+    function copyFallback(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise((resolve, reject) => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy') ? resolve() : reject();
+            } catch (err) {
+                reject(err);
+            } finally {
+                ta.remove();
+            }
+        });
+    }
 
     if (qrBox && typeof QRCode !== 'undefined') {
         new QRCode(qrBox, {
@@ -120,9 +150,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const copyBtn = document.getElementById('publicCopyUpiBtn');
-    if (copyBtn && navigator.clipboard) {
+    if (copyBtn) {
         copyBtn.addEventListener('click', () => {
-            navigator.clipboard.writeText(upiId).then(() => {
+            copyFallback(upiId).then(() => {
                 Swal.fire({
                     toast: true,
                     position: 'top-end',
