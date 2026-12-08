@@ -11,6 +11,8 @@ require_once __DIR__ . '/rate_service.php';
 require_once __DIR__ . '/work_service.php';
 require_once __DIR__ . '/expense_service.php';
 require_once __DIR__ . '/payment_service.php';
+require_once __DIR__ . '/settings_service.php';
+require_once __DIR__ . '/payment_link_service.php';
 
 /**
  * Pull full tenant dataset for Android local offline cache.
@@ -31,6 +33,8 @@ function sync_pull_snapshot(PDO $pdo, int $businessId): array
         'payments' => payment_list($pdo, $businessId, ['limit' => 200]),
         'advances' => advance_list($pdo, $businessId),
         'due_list' => due_list_customers($pdo, $businessId),
+        'settings' => settings_get_map($pdo, $businessId),
+        'payment_links' => payment_link_list($pdo, $businessId, 0, 50),
     ];
 }
 
@@ -60,6 +64,12 @@ function sync_push_batch(PDO $pdo, int $businessId, int $userId, array $operatio
             'expense_create' => expense_create($pdo, $businessId, $userId, $payload),
             'payment_record' => payment_record($pdo, $businessId, $payload),
             'advance_record' => advance_record($pdo, $businessId, $payload),
+            'settle_due' => payment_settle_customer_due(
+                $pdo,
+                $businessId,
+                (int) ($payload['customer_id'] ?? 0),
+                array_merge($payload, ['user_id' => $userId])
+            ),
             default => ['ok' => false, 'error' => "Unsupported sync action: {$action}", 'id' => null],
         };
 
@@ -69,7 +79,7 @@ function sync_push_batch(PDO $pdo, int $businessId, int $userId, array $operatio
                 'client_ref' => $clientRef,
                 'action' => $action,
                 'status' => 'ok',
-                'server_id' => $res['id'] ?? null,
+                'server_id' => $res['id'] ?? ($res['payment_id'] ?? null),
             ];
         } else {
             $failed++;
