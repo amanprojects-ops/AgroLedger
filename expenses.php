@@ -198,7 +198,12 @@ require __DIR__ . '/includes/layout_header.php';
                                 <td class="text-end fw-semibold agro-num"><?= format_inr((float) $eRow['amount']) ?></td>
                                 <td class="text-end text-nowrap">
                                     <a href="expenses.php?edit=<?= (int) $eRow['id'] ?>" class="btn btn-outline-secondary btn-sm py-0 px-2"><i class="bi bi-pencil"></i></a>
-                                    <form method="post" action="expenses.php" class="d-inline" onsubmit="return confirm('Delete this expense?');">
+                                    <form method="post"
+                                          action="expenses.php"
+                                          class="d-inline"
+                                          data-swal-title="Delete Expense?"
+                                          data-swal-confirm="क्या आप इस खर्च रिकॉर्ड को स्थायी रूप से हटाना चाहते हैं?"
+                                          data-swal-confirm-btn="हाँ, हटाएं">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="expense_id" value="<?= (int) $eRow['id'] ?>">
