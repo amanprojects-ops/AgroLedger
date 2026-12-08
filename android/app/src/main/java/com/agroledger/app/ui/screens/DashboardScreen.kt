@@ -1,5 +1,8 @@
 package com.agroledger.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,8 +41,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agroledger.app.data.AgroApiClient
@@ -48,8 +54,10 @@ import com.agroledger.app.model.AuthSession
 import com.agroledger.app.model.CustomerItem
 import com.agroledger.app.model.DashboardKpis
 import com.agroledger.app.model.ExpenseItem
+import com.agroledger.app.model.PaymentLinkItem
 import com.agroledger.app.model.ReportSummary
 import com.agroledger.app.model.SyncMode
+import com.agroledger.app.model.WorkCategory
 import com.agroledger.app.model.WorkRateItem
 import com.agroledger.app.model.WorkRecordItem
 import com.agroledger.app.util.SaharsaCalculator
@@ -76,9 +84,13 @@ fun DashboardScreen(
     var works by remember { mutableStateOf<List<WorkRecordItem>>(emptyList()) }
     var expenses by remember { mutableStateOf<List<ExpenseItem>>(emptyList()) }
     var reportSummary by remember { mutableStateOf<ReportSummary?>(null) }
+    var upiId by remember { mutableStateOf("") }
+    var upiPayeeName by remember { mutableStateOf(session.businessName) }
+    var createdPayLink by remember { mutableStateOf<PaymentLinkItem?>(null) }
     var pendingCount by remember { mutableStateOf(offlineStore.pendingOperations().size) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     fun monthStartStr(): String = SimpleDateFormat("yyyy-MM-01", Locale.US).format(Date())
@@ -102,6 +114,8 @@ fun DashboardScreen(
                 customers = snap.customers
                 works = snap.works
                 expenses = snap.expenses
+                if (snap.upiId.isNotBlank()) upiId = snap.upiId
+                if (snap.upiPayeeName.isNotBlank()) upiPayeeName = snap.upiPayeeName
                 apiClient.fetchReportSummary(session, monthStartStr(), todayStr())
                     .onSuccess { reportSummary = it }
             }.onFailure {
@@ -271,6 +285,73 @@ fun DashboardScreen(
                 )
                 3 -> DueAndPayTab(
                     customers = customers,
+                    defaultUpiId = upiId,
+                    defaultPayeeName = upiPayeeName,
+                    createdLink = createdPayLink,
+                    onClearCreatedLink = { createdPayLink = null },
+                    onOpenUri = { rawUri ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUri)))
+                        }.onFailure {
+                            statusBanner = "No UPI/Browser app found to open link."
+                        }
+                    },
+                    onShareText = { shareMsg ->
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareMsg)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share Payment Link"))
+                    },
+                    onSettleDue = { customerId, mode, useAdv, note ->
+                        scope.launch {
+                            val date = todayStr()
+                            if (syncMode == SyncMode.AUTO) {
+                                apiClient.settleCustomerDue(session, customerId, date, mode, useAdv, note)
+                                    .onSuccess { amt ->
+                                        statusBanner = "Hisab settled ₹${amt.toInt()} online."
+                                        refreshFromServer()
+                                    }.onFailure {
+                                        val payload = JSONObject().apply {
+                                            put("customer_id", customerId)
+                                            put("payment_date", date)
+                                            put("payment_mode", mode)
+                                            put("use_advance", useAdv)
+                                            put("note", note)
+                                        }
+                                        offlineStore.enqueue("settle_due", payload.toString(), date)
+                                        pendingCount = offlineStore.pendingOperations().size
+                                        statusBanner = "Direct Settle queued offline ($pendingCount pending)."
+                                    }
+                            } else {
+                                val payload = JSONObject().apply {
+                                    put("customer_id", customerId)
+                                    put("payment_date", date)
+                                    put("payment_mode", mode)
+                                    put("use_advance", useAdv)
+                                    put("note", note)
+                                }
+                                offlineStore.enqueue("settle_due", payload.toString(), date)
+                                pendingCount = offlineStore.pendingOperations().size
+                                statusBanner = "Direct Settle queued offline ($pendingCount pending)."
+                            }
+                        }
+                    },
+                    onCreatePaymentLink = { customerId, amount, inputUpi, inputPayee, note, saveUpi ->
+                        scope.launch {
+                            apiClient.createPaymentLink(session, customerId, amount, inputUpi, inputPayee, note, saveUpi)
+                                .onSuccess { link ->
+                                    if (saveUpi) {
+                                        upiId = inputUpi
+                                        upiPayeeName = inputPayee
+                                    }
+                                    createdPayLink = link
+                                    statusBanner = "Payment Link created for ₹${link.amount.toInt()}."
+                                }.onFailure {
+                                    statusBanner = "Could not create Payment Link: ${it.message}"
+                                }
+                        }
+                    },
                     onSubmitPayment = { type, customerId, amount, mode, note ->
                         scope.launch {
                             val date = todayStr()
@@ -362,7 +443,8 @@ private fun OverviewTab(
                 ) {
                     Column {
                         Text(w.customerName, fontWeight = FontWeight.SemiBold)
-                        Text("${w.workDate} · ${w.workSummary} (${w.totalKatha} कट्ठा)", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        val qtyInfo = if (w.totalKatha > 0.0) "${w.totalKatha} कट्ठा" else if (w.quantity > 0.0) "${w.quantity} ${w.unitLabel}" else "Fixed"
+                        Text("${w.workDate} · ${w.workSummary} ($qtyInfo)", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
                     Column {
                         Text("₹${w.expectedAmount.toInt()}", fontWeight = FontWeight.Bold)
@@ -376,6 +458,7 @@ private fun OverviewTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddWorkTab(
     customers: List<CustomerItem>,
@@ -384,8 +467,10 @@ private fun AddWorkTab(
     onCreateCustomer: (String, String, String) -> Unit,
     onSaveWork: (JSONObject) -> Unit
 ) {
+    val landRates = remember(rates) { rates.filter { it.category == "land" }.ifEmpty { rates } }
+    var selectedCategory by remember { mutableStateOf(WorkCategory.LAND) }
     var selectedCustomer by remember(customers) { mutableStateOf(customers.firstOrNull()) }
-    var selectedRate by remember(rates) { mutableStateOf(rates.firstOrNull()) }
+    var selectedRate by remember(landRates) { mutableStateOf(landRates.firstOrNull()) }
     var customerMenuOpen by remember { mutableStateOf(false) }
     var rateMenuOpen by remember { mutableStateOf(false) }
     var showNewCustomerDialog by remember { mutableStateOf(false) }
@@ -394,6 +479,13 @@ private fun AddWorkTab(
     var kathaStr by remember { mutableStateOf("5") }
     var dhurStr by remember { mutableStateOf("0") }
     var rateStr by remember(selectedRate) { mutableStateOf(selectedRate?.ratePerKatha?.toInt()?.toString() ?: "100") }
+
+    var itemNameStr by remember { mutableStateOf("") }
+    var qtyStr by remember { mutableStateOf("1") }
+    var unitStr by remember { mutableStateOf("Trip") }
+    var unitRateStr by remember { mutableStateOf("600") }
+    var customExpectedStr by remember { mutableStateOf("") }
+
     var paidStr by remember { mutableStateOf("0") }
     var noteStr by remember { mutableStateOf("") }
 
@@ -407,7 +499,39 @@ private fun AddWorkTab(
         kathaStr.toDoubleOrNull() ?: 0.0,
         dhurStr.toDoubleOrNull() ?: 0.0
     )
-    val expected = SaharsaCalculator.calculateAmount(totalKatha, rateStr.toDoubleOrNull() ?: 0.0)
+    val expected = if (selectedCategory == WorkCategory.LAND) {
+        SaharsaCalculator.calculateAmount(totalKatha, rateStr.toDoubleOrNull() ?: 0.0)
+    } else if (selectedCategory == WorkCategory.CUSTOM && (customExpectedStr.toDoubleOrNull() ?: 0.0) > 0.0) {
+        customExpectedStr.toDoubleOrNull() ?: 0.0
+    } else {
+        (qtyStr.toDoubleOrNull() ?: 0.0) * (unitRateStr.toDoubleOrNull() ?: 0.0)
+    }
+
+    val presetList = remember(selectedCategory) {
+        when (selectedCategory) {
+            WorkCategory.TROLLEY -> listOf(
+                Triple("बालू ढुलाई (Sand Trolley)", "Trip", "600"),
+                Triple("ईंट ढुलाई (Bricks Trolley)", "Trip", "550"),
+                Triple("मिट्टी भराई (Soil Trolley)", "Trip", "500"),
+                Triple("अनाज / भूसा ढुलाई", "Trip", "500")
+            )
+            WorkCategory.PRODUCT -> listOf(
+                Triple("बालू सप्लाई (Sand)", "Trolley", "3500"),
+                Triple("मिट्टी सप्लाई (Soil)", "Trolley", "1200"),
+                Triple("ईंट सप्लाई (Bricks)", "Trolley", "7500"),
+                Triple("खाद / बीज (Bag)", "Bag", "350")
+            )
+            WorkCategory.HOURLY -> listOf(
+                Triple("थ्रेसर मशीन (Thresher)", "Hour", "800"),
+                Triple("सिंचाई पंप (Water Pump)", "Hour", "250"),
+                Triple("हार्वेस्टर (Harvester)", "Hour", "1800")
+            )
+            WorkCategory.CUSTOM -> listOf(
+                Triple("तय ठेका काम (Fixed)", "Fixed", "0")
+            )
+            WorkCategory.LAND -> emptyList()
+        }
+    }
 
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -417,6 +541,43 @@ private fun AddWorkTab(
             Text("Add Daily Work", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             TextButton(onClick = { showNewCustomerDialog = true }) {
                 Text("+ New Customer")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WorkCategory.values().forEach { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = {
+                        selectedCategory = cat
+                        unitStr = cat.defaultUnit
+                        if (cat != WorkCategory.LAND && itemNameStr.isBlank()) {
+                            when (cat) {
+                                WorkCategory.TROLLEY -> {
+                                    itemNameStr = "बालू ढुलाई (Sand Trolley)"
+                                    unitRateStr = "600"
+                                }
+                                WorkCategory.PRODUCT -> {
+                                    itemNameStr = "बालू सप्लाई (Sand)"
+                                    unitRateStr = "3500"
+                                }
+                                WorkCategory.HOURLY -> {
+                                    itemNameStr = "थ्रेसर मशीन (Thresher)"
+                                    unitRateStr = "800"
+                                }
+                                WorkCategory.CUSTOM -> {
+                                    itemNameStr = "तय काम (Custom)"
+                                    unitRateStr = "0"
+                                }
+                                else -> {}
+                            }
+                        }
+                    },
+                    label = { Text(cat.label) }
+                )
             }
         }
 
@@ -437,41 +598,84 @@ private fun AddWorkTab(
             }
         }
 
-        Box {
-            OutlinedButton(onClick = { rateMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                val label = selectedRate?.let { "${it.machine} - ${it.workType} (₹${it.ratePerKatha.toInt()}/कट्ठा)" } ?: "Select Work Rate"
-                Text(label)
+        if (selectedCategory == WorkCategory.LAND) {
+            Box {
+                OutlinedButton(onClick = { rateMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    val label = selectedRate?.let { "${it.machine} - ${it.workType} (₹${it.ratePerKatha.toInt()}/कट्ठा)" } ?: "Select Work Rate"
+                    Text(label)
+                }
+                DropdownMenu(expanded = rateMenuOpen, onDismissRequest = { rateMenuOpen = false }) {
+                    landRates.forEach { rt ->
+                        DropdownMenuItem(
+                            text = { Text("${rt.machine} · ${rt.workType} (₹${rt.ratePerKatha.toInt()})") },
+                            onClick = {
+                                selectedRate = rt
+                                rateStr = rt.ratePerKatha.toInt().toString()
+                                rateMenuOpen = false
+                            }
+                        )
+                    }
+                }
             }
-            DropdownMenu(expanded = rateMenuOpen, onDismissRequest = { rateMenuOpen = false }) {
-                rates.forEach { rt ->
-                    DropdownMenuItem(
-                        text = { Text("${rt.machine} · ${rt.workType} (₹${rt.ratePerKatha.toInt()})") },
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = bighaStr, onValueChange = { bighaStr = it }, label = { Text("Bigha") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = kathaStr, onValueChange = { kathaStr = it }, label = { Text("Katha") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = dhurStr, onValueChange = { dhurStr = it }, label = { Text("Dhur") }, modifier = Modifier.weight(1f))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text("Rate ₹/Katha") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = paidStr, onValueChange = { paidStr = it }, label = { Text("Paid ₹") }, modifier = Modifier.weight(1f))
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presetList.forEach { (pName, pUnit, pRate) ->
+                    FilterChip(
+                        selected = itemNameStr == pName,
                         onClick = {
-                            selectedRate = rt
-                            rateStr = rt.ratePerKatha.toInt().toString()
-                            rateMenuOpen = false
-                        }
+                            itemNameStr = pName
+                            unitStr = pUnit
+                            unitRateStr = pRate
+                        },
+                        label = { Text(pName) }
                     )
                 }
             }
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = bighaStr, onValueChange = { bighaStr = it }, label = { Text("Bigha") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = kathaStr, onValueChange = { kathaStr = it }, label = { Text("Katha") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = dhurStr, onValueChange = { dhurStr = it }, label = { Text("Dhur") }, modifier = Modifier.weight(1f))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text("Rate ₹/Katha") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = paidStr, onValueChange = { paidStr = it }, label = { Text("Paid ₹") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(
+                value = itemNameStr,
+                onValueChange = { itemNameStr = it },
+                label = { Text("Work / Saman / Product Name *") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text("Qty ($unitStr)") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = unitRateStr, onValueChange = { unitRateStr = it }, label = { Text("Rate ₹/$unitStr") }, modifier = Modifier.weight(1f))
+            }
+            if (selectedCategory == WorkCategory.CUSTOM) {
+                OutlinedTextField(
+                    value = customExpectedStr,
+                    onValueChange = { customExpectedStr = it },
+                    label = { Text("Direct Expected Amount ₹") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            OutlinedTextField(value = paidStr, onValueChange = { paidStr = it }, label = { Text("Paid ₹") }, modifier = Modifier.fillMaxWidth())
         }
 
         OutlinedTextField(value = noteStr, onValueChange = { noteStr = it }, label = { Text("Note (Optional)") }, modifier = Modifier.fillMaxWidth())
 
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Text("Area: $totalKatha कट्ठा ($totalDecimal Decimal)")
+                if (selectedCategory == WorkCategory.LAND) {
+                    Text("Area: $totalKatha कट्ठा ($totalDecimal Decimal)")
+                } else {
+                    Text("Type: ${selectedCategory.label} · $qtyStr $unitStr")
+                }
                 Text("Expected Amount: ₹$expected", fontWeight = FontWeight.Bold)
             }
         }
@@ -482,18 +686,27 @@ private fun AddWorkTab(
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 val payload = JSONObject().apply {
                     put("customer_id", cust.id)
-                    selectedRate?.let { put("work_rate_id", it.id) }
+                    put("work_category", selectedCategory.key)
                     put("work_date", today)
-                    put("bigha", bighaStr.toDoubleOrNull() ?: 0.0)
-                    put("katha", kathaStr.toDoubleOrNull() ?: 0.0)
-                    put("dhur", dhurStr.toDoubleOrNull() ?: 0.0)
-                    put("rate_per_katha", rateStr.toDoubleOrNull() ?: 0.0)
+                    if (selectedCategory == WorkCategory.LAND) {
+                        selectedRate?.let { put("work_rate_id", it.id) }
+                        put("bigha", bighaStr.toDoubleOrNull() ?: 0.0)
+                        put("katha", kathaStr.toDoubleOrNull() ?: 0.0)
+                        put("dhur", dhurStr.toDoubleOrNull() ?: 0.0)
+                        put("rate_per_katha", rateStr.toDoubleOrNull() ?: 0.0)
+                    } else {
+                        put("item_name", itemNameStr.ifBlank { selectedCategory.label })
+                        put("quantity", qtyStr.toDoubleOrNull() ?: 1.0)
+                        put("unit_label", unitStr)
+                        put("unit_rate", unitRateStr.toDoubleOrNull() ?: 0.0)
+                        put("expected_amount", expected)
+                    }
                     put("paid_amount", paidStr.toDoubleOrNull() ?: 0.0)
                     put("note", noteStr)
                 }
                 onSaveWork(payload)
             },
-            enabled = selectedCustomer != null,
+            enabled = selectedCustomer != null && expected > 0.0,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (syncMode == SyncMode.AUTO) "Save Work (Online / Fallback)" else "Queue Work Offline")
@@ -595,6 +808,14 @@ private fun ExpensesTab(
 @Composable
 private fun DueAndPayTab(
     customers: List<CustomerItem>,
+    defaultUpiId: String,
+    defaultPayeeName: String,
+    createdLink: PaymentLinkItem?,
+    onClearCreatedLink: () -> Unit,
+    onOpenUri: (String) -> Unit,
+    onShareText: (String) -> Unit,
+    onSettleDue: (Int, String, Boolean, String) -> Unit,
+    onCreatePaymentLink: (Int, Double, String, String, String, Boolean) -> Unit,
     onSubmitPayment: (String, Int, Double, String, String) -> Unit
 ) {
     var activeCustomer by remember { mutableStateOf<CustomerItem?>(null) }
@@ -617,12 +838,21 @@ private fun DueAndPayTab(
                         Text("Due ₹${c.dueAmount.toInt()}", color = Color.Red, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(onClick = { dialogType = "settle"; activeCustomer = c }) {
+                            Text("Direct Settle")
+                        }
+                        OutlinedButton(onClick = { dialogType = "qr"; activeCustomer = c }) {
+                            Text("Pay Link / UPI")
+                        }
                         OutlinedButton(onClick = { dialogType = "payment"; activeCustomer = c }) {
-                            Text("Collect Payment")
+                            Text("Collect")
                         }
                         OutlinedButton(onClick = { dialogType = "advance"; activeCustomer = c }) {
-                            Text("Add Advance")
+                            Text("Advance")
                         }
                     }
                 }
@@ -632,20 +862,54 @@ private fun DueAndPayTab(
 
     val target = activeCustomer
     if (target != null) {
-        var amtStr by remember { mutableStateOf(if (dialogType == "payment") target.dueAmount.toInt().toString() else "") }
+        var amtStr by remember { mutableStateOf(if (dialogType == "advance") "" else target.dueAmount.toInt().toString()) }
         var mode by remember { mutableStateOf("cash") }
-        var note by remember { mutableStateOf("") }
+        var useAdv by remember { mutableStateOf(target.advanceBalance > 0.0) }
+        var inputUpi by remember { mutableStateOf(defaultUpiId) }
+        var inputPayee by remember { mutableStateOf(defaultPayeeName) }
+        var saveUpi by remember { mutableStateOf(defaultUpiId.isBlank()) }
+        var note by remember { mutableStateOf(if (dialogType == "settle") "Direct Full Settlement" else "") }
+
+        val dialogTitle = when (dialogType) {
+            "advance" -> "Record Advance · ${target.name}"
+            "settle" -> "Direct Settle · ${target.name}"
+            "qr" -> "Payment Link / UPI · ${target.name}"
+            else -> "Collect Payment · ${target.name}"
+        }
 
         AlertDialog(
             onDismissRequest = { activeCustomer = null },
-            title = { Text(if (dialogType == "advance") "Record Advance · ${target.name}" else "Collect Payment · ${target.name}") },
+            title = { Text(dialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = amtStr, onValueChange = { amtStr = it }, label = { Text("Amount ₹") })
-                    if (dialogType == "payment") {
+                    if (dialogType == "settle") {
+                        Text("Total Due: ₹${target.dueAmount.toInt()} · Advance: ₹${target.advanceBalance.toInt()}", style = MaterialTheme.typography.bodySmall)
+                        if (target.advanceBalance > 0.0) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = useAdv, onCheckedChange = { useAdv = it })
+                                Text("Adjust Advance ₹${target.advanceBalance.toInt()} first", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("cash", "upi", "bank").forEach { m ->
                                 FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.uppercase()) })
+                            }
+                        }
+                    } else if (dialogType == "qr") {
+                        OutlinedTextField(value = amtStr, onValueChange = { amtStr = it }, label = { Text("Amount ₹") })
+                        OutlinedTextField(value = inputUpi, onValueChange = { inputUpi = it }, label = { Text("Business UPI ID *") })
+                        OutlinedTextField(value = inputPayee, onValueChange = { inputPayee = it }, label = { Text("Payee Name") })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = saveUpi, onCheckedChange = { saveUpi = it })
+                            Text("Save UPI ID to Settings", style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        OutlinedTextField(value = amtStr, onValueChange = { amtStr = it }, label = { Text("Amount ₹") })
+                        if (dialogType == "payment") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("cash", "upi", "bank").forEach { m ->
+                                    FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.uppercase()) })
+                                }
                             }
                         }
                     }
@@ -654,15 +918,55 @@ private fun DueAndPayTab(
             },
             confirmButton = {
                 Button(onClick = {
-                    val amt = amtStr.toDoubleOrNull() ?: 0.0
-                    if (amt > 0.0) {
-                        onSubmitPayment(dialogType, target.id, amt, mode, note)
+                    if (dialogType == "settle") {
+                        onSettleDue(target.id, mode, useAdv, note)
                         activeCustomer = null
+                    } else if (dialogType == "qr") {
+                        val amt = amtStr.toDoubleOrNull() ?: 0.0
+                        if (amt > 0.0 && inputUpi.contains("@")) {
+                            onCreatePaymentLink(target.id, amt, inputUpi, inputPayee, note, saveUpi)
+                            activeCustomer = null
+                        }
+                    } else {
+                        val amt = amtStr.toDoubleOrNull() ?: 0.0
+                        if (amt > 0.0) {
+                            onSubmitPayment(dialogType, target.id, amt, mode, note)
+                            activeCustomer = null
+                        }
                     }
-                }) { Text("Save") }
+                }) { Text(if (dialogType == "qr") "Generate Link" else if (dialogType == "settle") "Settle Now" else "Save") }
             },
             dismissButton = {
                 TextButton(onClick = { activeCustomer = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (createdLink != null) {
+        AlertDialog(
+            onDismissRequest = onClearCreatedLink,
+            title = { Text("Payment Link Ready · ₹${createdLink.amount.toInt()}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Customer: ${createdLink.customerName}", fontWeight = FontWeight.SemiBold)
+                    Text("UPI: ${createdLink.upiId}", style = MaterialTheme.typography.bodySmall)
+                    Text("Share Link: ${createdLink.payUrl}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF15803D))
+                }
+            },
+            confirmButton = {
+                Button(onClick = { onOpenUri(createdLink.upiUri) }) {
+                    Text("Open UPI App")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { onShareText("Payment Link for ${createdLink.customerName} (₹${createdLink.amount.toInt()}): ${createdLink.payUrl}") }) {
+                        Text("Share")
+                    }
+                    TextButton(onClick = onClearCreatedLink) {
+                        Text("Close")
+                    }
+                }
             }
         )
     }
