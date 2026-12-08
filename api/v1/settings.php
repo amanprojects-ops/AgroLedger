@@ -39,6 +39,21 @@ if ($method === 'POST') {
         }
         json_response(['status' => 'ok']);
     }
+    if ($action === 'update_upi') {
+        require_once dirname(__DIR__, 2) . '/includes/services/payment_link_service.php';
+        $upiId = trim((string) ($input['upi_id'] ?? ''));
+        if ($upiId !== '' && !payment_link_is_valid_upi($upiId)) {
+            json_response(['status' => 'error', 'message' => 'Invalid UPI ID format'], 422);
+        }
+        settings_save_map($pdo, $businessId, [
+            'upi_id' => $upiId,
+            'upi_payee_name' => trim((string) ($input['upi_payee_name'] ?? '')),
+            'upi_merchant_code' => trim((string) ($input['upi_merchant_code'] ?? '')),
+            'upi_include_tr' => !empty($input['upi_include_tr']) ? '1' : '0',
+            'public_base_url' => trim((string) ($input['public_base_url'] ?? '')),
+        ]);
+        json_response(['status' => 'ok']);
+    }
 }
 
 json_response(['status' => 'error', 'message' => 'Method Not Allowed'], 405);
