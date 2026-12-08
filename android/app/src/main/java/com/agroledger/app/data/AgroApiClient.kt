@@ -6,6 +6,7 @@ import com.agroledger.app.model.CustomerItem
 import com.agroledger.app.model.DashboardKpis
 import com.agroledger.app.model.ExpenseItem
 import com.agroledger.app.model.OfflineOperation
+import com.agroledger.app.model.PaymentLinkItem
 import com.agroledger.app.model.ReportSummary
 import com.agroledger.app.model.WorkRateItem
 import com.agroledger.app.model.WorkRecordItem
@@ -24,7 +25,9 @@ data class SyncSnapshotResult(
     val rates: List<WorkRateItem>,
     val customers: List<CustomerItem>,
     val works: List<WorkRecordItem>,
-    val expenses: List<ExpenseItem>
+    val expenses: List<ExpenseItem>,
+    val upiId: String = "",
+    val upiPayeeName: String = ""
 )
 
 class AgroApiClient {
@@ -182,6 +185,63 @@ class AgroApiClient {
         }
     }
 
+    suspend fun settleCustomerDue(
+        session: AuthSession,
+        customerId: Int,
+        date: String,
+        mode: String,
+        useAdvance: Boolean,
+        note: String
+    ): Result<Double> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("type", "settle_due")
+                put("customer_id", customerId)
+                put("payment_date", date)
+                put("payment_mode", mode)
+                put("use_advance", useAdvance)
+                put("note", note.trim())
+            }
+            val json = request("POST", "${session.baseUrl}/payments.php", session.accessToken, body.toString())
+            json.optDouble("settled_amount", 0.0)
+        }
+    }
+
+    suspend fun createPaymentLink(
+        session: AuthSession,
+        customerId: Int,
+        amount: Double,
+        upiId: String,
+        payeeName: String,
+        note: String,
+        saveUpiToSettings: Boolean
+    ): Result<PaymentLinkItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("action", "create")
+                put("customer_id", customerId)
+                put("amount", amount)
+                put("upi_id", upiId.trim())
+                put("payee_name", payeeName.trim())
+                put("note", note.trim())
+                put("save_upi_to_settings", saveUpiToSettings)
+            }
+            val json = request("POST", "${session.baseUrl}/payment_links.php", session.accessToken, body.toString())
+            val l = json.getJSONObject("link")
+            PaymentLinkItem(
+                id = l.optInt("id"),
+                customerName = l.optString("customer_name"),
+                amount = l.optDouble("amount"),
+                upiId = l.optString("upi_id"),
+                note = l.optString("note"),
+                upiUri = l.optString("upi_uri"),
+                payUrl = l.optString("pay_url"),
+                whatsappUrl = l.optString("whatsapp_url"),
+                status = l.optString("status", "active")
+            )
+        }
+    }
+
     suspend fun fetchReportSummary(
         session: AuthSession,
         dateFrom: String,
@@ -223,7 +283,9 @@ class AgroApiClient {
                         id = r.optInt("id"),
                         machine = r.optString("machine"),
                         workType = r.optString("work_type"),
-                        ratePerKatha = r.optDouble("rate_per_katha")
+                        ratePerKatha = r.optDouble("rate_per_katha"),
+                        category = r.optString("category", "land"),
+                        unitLabel = r.optString("unit_label", "कट्ठा")
                     )
                 )
             }
@@ -261,7 +323,10 @@ class AgroApiClient {
                         totalKatha = w.optDouble("total_katha"),
                         expectedAmount = w.optDouble("expected_amount"),
                         paidAmount = w.optDouble("paid_amount"),
-                        dueAmount = w.optDouble("due_amount")
+                        dueAmount = w.optDouble("due_amount"),
+                        workCategory = w.optString("work_category", "land"),
+                        quantity = w.optDouble("quantity", 0.0),
+                        unitLabel = w.optString("unit_label", "कट्ठा")
                     )
                 )
             }
@@ -284,7 +349,17 @@ class AgroApiClient {
             }
         }
 
-        return SyncSnapshotResult(kpis = kpis, rates = rates, customers = customers, works = works, expenses = expenses)
+        val settingsObj = snap.optJSONObject("settings") ?: JSONObject()
+
+        return SyncSnapshotResult(
+            kpis = kpis,
+            rates = rates,
+            customers = customers,
+            works = works,
+            expenses = expenses,
+            upiId = settingsObj.optString("upi_id", ""),
+            upiPayeeName = settingsObj.optString("upi_payee_name", "")
+        )
     }
 
     private fun request(method: String, urlStr: String, bearerToken: String?, body: String?): JSONObject {
