@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="assets/css/app.css?v=<?= e(agro_version()) ?>" rel="stylesheet">
+    <link href="<?= e(agro_asset_url('assets/css/app.css')) ?>" rel="stylesheet">
 </head>
 <body>
 <div class="agro-login-wrap">
@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </div>
-<script src="assets/js/lib/sweetalert2.all.min.js?v=<?= e(agro_version()) ?>"></script>
-<script src="assets/js/app.js?v=<?= e(agro_version()) ?>"></script>
+<script src="<?= e(agro_asset_url('assets/js/lib/sweetalert2.all.min.js')) ?>"></script>
+<script src="<?= e(agro_asset_url('assets/js/app.js')) ?>"></script>
 </body>
 </html>
