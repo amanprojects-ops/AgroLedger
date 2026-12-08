@@ -59,11 +59,12 @@ CREATE TABLE IF NOT EXISTS `customers` (
   CONSTRAINT `fk_customers_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Work Types (Rotavator, Cultivator, etc.)
+-- 4. Work Types (Rotavator, Cultivator, Trolley, Products, etc.)
 CREATE TABLE IF NOT EXISTS `work_types` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `business_id` BIGINT UNSIGNED NOT NULL,
   `machine_name` VARCHAR(100) NOT NULL,
+  `category` VARCHAR(40) NOT NULL DEFAULT 'land',
   `description` VARCHAR(255) DEFAULT NULL,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -72,12 +73,13 @@ CREATE TABLE IF NOT EXISTS `work_types` (
   CONSTRAINT `fk_work_types_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. Work Rates (Chas / Samar / Chowki rates per Katha)
+-- 5. Work Rates (Chas / Samar / Trolley Trip / Product / Hourly rates)
 CREATE TABLE IF NOT EXISTS `work_rates` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `business_id` BIGINT UNSIGNED NOT NULL,
   `work_type_id` BIGINT UNSIGNED NOT NULL,
   `operation_name` VARCHAR(100) NOT NULL,
+  `unit_label` VARCHAR(30) NOT NULL DEFAULT 'कट्ठा',
   `rate_per_katha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -105,7 +107,7 @@ CREATE TABLE IF NOT EXISTS `land_measurements` (
   CONSTRAINT `fk_land_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 7. Daily Work Records
+-- 7. Daily Work Records (Field Land, Trolley / Saman, Products, Hourly, Custom)
 CREATE TABLE IF NOT EXISTS `work_records` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `business_id` BIGINT UNSIGNED NOT NULL,
@@ -113,9 +115,13 @@ CREATE TABLE IF NOT EXISTS `work_records` (
   `work_rate_id` BIGINT UNSIGNED DEFAULT NULL,
   `land_measurement_id` BIGINT UNSIGNED DEFAULT NULL,
   `work_date` DATE NOT NULL,
+  `work_category` VARCHAR(40) NOT NULL DEFAULT 'land',
   `work_summary` VARCHAR(150) NOT NULL,
   `total_katha` DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
   `rate_per_katha` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `quantity` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `unit_label` VARCHAR(30) NOT NULL DEFAULT 'कट्ठा',
+  `unit_rate` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   `expected_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `paid_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `due_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -224,4 +230,28 @@ CREATE TABLE IF NOT EXISTS `audit_logs` (
   KEY `idx_audit_business_action` (`business_id`, `action`),
   CONSTRAINT `fk_audit_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_audit_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. UPI Payment Links & QR Requests
+CREATE TABLE IF NOT EXISTS `payment_links` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `business_id` BIGINT UNSIGNED NOT NULL,
+  `customer_id` BIGINT UNSIGNED NOT NULL,
+  `work_record_id` BIGINT UNSIGNED DEFAULT NULL,
+  `token` VARCHAR(64) NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `upi_id` VARCHAR(120) NOT NULL,
+  `payee_name` VARCHAR(150) NOT NULL,
+  `note` VARCHAR(255) DEFAULT NULL,
+  `upi_uri` TEXT NOT NULL,
+  `status` ENUM('active', 'paid', 'cancelled') NOT NULL DEFAULT 'active',
+  `paid_payment_id` BIGINT UNSIGNED DEFAULT NULL,
+  `paid_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_payment_links_token` (`token`),
+  KEY `idx_payment_links_business_cust` (`business_id`, `customer_id`),
+  CONSTRAINT `fk_paylinks_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_paylinks_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_paylinks_work` FOREIGN KEY (`work_record_id`) REFERENCES `work_records` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
