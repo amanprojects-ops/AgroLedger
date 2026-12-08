@@ -1,6 +1,6 @@
 <?php
 /**
- * AgroLedger - Agriculture Work Types & Saharsa Rate Master (Phase 3)
+ * AgroLedger - Agriculture, Trolley, Product & Hourly Work Types & Rate Master
  */
 
 declare(strict_types=1);
@@ -14,8 +14,11 @@ require_once __DIR__ . '/includes/services/rate_service.php';
 $pdo = agro_page_bootstrap();
 $business = current_business();
 $businessId = (int) $business['id'];
-$pageTitle = 'Agriculture Work & Rates';
+$pageTitle = 'Work Types & Rates';
 $activePage = 'rates';
+
+$categories = work_category_catalog();
+$unitOptions = ['कट्ठा', 'Trip', 'Trolley', 'Bag', 'Quintal', 'Kg', 'Hour', 'Piece', 'Litre', 'Fixed'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
     if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
@@ -26,15 +29,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
 
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'add_type') {
-        $res = rate_create_work_type($pdo, $businessId, (string) ($_POST['machine_name'] ?? ''), (string) ($_POST['description'] ?? ''));
-        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नया Machine Type जोड़ा गया।' : (string) $res['error']);
+        $res = rate_create_work_type(
+            $pdo,
+            $businessId,
+            (string) ($_POST['machine_name'] ?? ''),
+            (string) ($_POST['description'] ?? ''),
+            (string) ($_POST['category'] ?? 'land')
+        );
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नया Work / Machine Type जोड़ा गया।' : (string) $res['error']);
     } elseif ($action === 'add_rate') {
         $res = rate_create(
             $pdo,
             $businessId,
             (int) ($_POST['work_type_id'] ?? 0),
             (string) ($_POST['operation_name'] ?? ''),
-            (float) ($_POST['rate_per_katha'] ?? 0)
+            (float) ($_POST['rate_per_katha'] ?? 0),
+            (string) ($_POST['unit_label'] ?? 'कट्ठा')
         );
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नया Rate जोड़ा गया।' : (string) $res['error']);
     } elseif ($action === 'update_rate') {
@@ -44,12 +54,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
             (int) ($_POST['rate_id'] ?? 0),
             (string) ($_POST['operation_name'] ?? ''),
             (float) ($_POST['rate_per_katha'] ?? 0),
-            isset($_POST['is_active']) ? 1 : 0
+            isset($_POST['is_active']) ? 1 : 0,
+            isset($_POST['unit_label']) ? (string) $_POST['unit_label'] : null
         );
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Rate अपडेट किया गया।' : (string) $res['error']);
     } elseif ($action === 'delete_rate') {
         $res = rate_delete($pdo, $businessId, (int) ($_POST['rate_id'] ?? 0));
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Rate हटाया गया।' : (string) $res['error']);
+    } elseif ($action === 'seed_presets') {
+        $res = rate_seed_trolley_product_presets($pdo, $businessId);
+        $msg = $res['added'] > 0
+            ? $res['added'] . ' Trolley / Product / Hourly rates Rate Master में जोड़े गए।'
+            : 'सभी Trolley / Product / Hourly presets पहले से मौजूद हैं।';
+        flash_set('success', $msg);
     }
 
     header('Location: rates.php');
@@ -65,48 +82,77 @@ require __DIR__ . '/includes/layout_header.php';
 <div class="row g-3 mb-4">
     <div class="col-12 col-lg-5">
         <div class="agro-card p-3 p-md-4 mb-3">
-            <h2 class="h6 fw-bold mb-3">Add Machine Type (e.g. Rotavator / Harrow)</h2>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-bold mb-0">Add Machine / Work Category</h2>
+                <?php if ($pdo !== null): ?>
+                    <form method="post" action="rates.php" class="m-0">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="seed_presets">
+                        <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2" title="Load Trolley, Product &amp; Hourly presets">
+                            <i class="bi bi-magic me-1"></i>Load Trolley/Product Presets
+                        </button>
+                    </form>
+                <?php endif; ?>
+            </div>
             <form method="post" action="rates.php">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add_type">
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Machine Name *</label>
-                    <input type="text" name="machine_name" class="form-control form-control-sm" placeholder="जैसे: Rotavator, Cultivator, Harrow" required>
+                    <label class="form-label small fw-semibold">Category *</label>
+                    <select name="category" class="form-select form-select-sm">
+                        <?php foreach ($categories as $catKey => $catMeta): ?>
+                            <option value="<?= e($catKey) ?>"><?= e($catMeta['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Machine / Group Name *</label>
+                    <input type="text" name="machine_name" class="form-control form-control-sm" placeholder="जैसे: Rotavator, Tractor Trolley, Products" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Description</label>
                     <input type="text" name="description" class="form-control form-control-sm" placeholder="Optional details">
                 </div>
                 <button type="submit" class="btn btn-outline-success btn-sm w-100" <?= $pdo === null ? 'disabled' : '' ?>>
-                    <i class="bi bi-plus-lg me-1"></i>Add Machine Type
+                    <i class="bi bi-plus-lg me-1"></i>Add Work Type Group
                 </button>
             </form>
         </div>
 
         <div class="agro-card p-3 p-md-4">
-            <h2 class="h6 fw-bold mb-3">Add Work Rate (प्रति कट्ठा)</h2>
+            <h2 class="h6 fw-bold mb-3">Add Work / Product Rate</h2>
             <form method="post" action="rates.php">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add_rate">
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Machine *</label>
+                    <label class="form-label small fw-semibold">Machine / Group *</label>
                     <select name="work_type_id" class="form-select form-select-sm" required>
                         <?php if (empty($workTypes)): ?>
-                            <option value="">पहले Machine जोड़ें / MySQL चालू करें</option>
+                            <option value="">पहले Work Type जोड़ें / MySQL चालू करें</option>
                         <?php else: ?>
                             <?php foreach ($workTypes as $wt): ?>
-                                <option value="<?= (int) $wt['id'] ?>"><?= e((string) $wt['machine_name']) ?></option>
+                                <option value="<?= (int) $wt['id'] ?>">
+                                    <?= e((string) $wt['machine_name']) ?> (<?= e(ucfirst((string) ($wt['category'] ?? 'land'))) ?>)
+                                </option>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </select>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Work / Item / Product Name *</label>
+                    <input type="text" name="operation_name" class="form-control form-control-sm" placeholder="जैसे: Chas, Samar, बालू ढुलाई, ईंट सप्लाई" required>
+                </div>
                 <div class="row g-2 mb-3">
-                    <div class="col-7">
-                        <label class="form-label small fw-semibold">Work Type *</label>
-                        <input type="text" name="operation_name" class="form-control form-control-sm" placeholder="Chas / Samar" required>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Unit *</label>
+                        <select name="unit_label" class="form-select form-select-sm">
+                            <?php foreach ($unitOptions as $uOpt): ?>
+                                <option value="<?= e($uOpt) ?>"><?= e($uOpt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
-                    <div class="col-5">
-                        <label class="form-label small fw-semibold">Rate (₹/कट्ठा) *</label>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Rate (₹) *</label>
                         <input type="number" step="1" min="0" name="rate_per_katha" class="form-control form-control-sm agro-num" placeholder="100" required>
                     </div>
                 </div>
@@ -121,36 +167,54 @@ require __DIR__ . '/includes/layout_header.php';
         <div class="agro-card p-3 p-md-4 mb-3">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
-                    <h2 class="h6 fw-bold mb-0">Configured Work Rate Master</h2>
+                    <h2 class="h6 fw-bold mb-0">Configured Work &amp; Product Rate Master</h2>
                     <div class="small text-muted">Tenant: <?= e($business['name']) ?></div>
                 </div>
-                <span class="badge bg-success-subtle text-success border border-success-subtle">Per कट्ठा</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Multi-Unit</span>
             </div>
 
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0 small">
                     <thead class="table-light">
                     <tr>
-                        <th>Machine</th>
-                        <th>Work Type</th>
-                        <th style="width:120px;">Rate (₹)</th>
+                        <th>Group / Category</th>
+                        <th>Work / Item</th>
+                        <th style="width:95px;">Unit</th>
+                        <th style="width:105px;">Rate (₹)</th>
                         <th>Active</th>
                         <th class="text-end">Save / Delete</th>
                     </tr>
                     </thead>
                     <tbody>
                     <?php foreach ($rates as $r): ?>
+                        <?php $rUnit = (string) ($r['unit_label'] ?? 'कट्ठा'); ?>
+                        <?php $rCat = (string) ($r['category'] ?? 'land'); ?>
                         <tr>
-                            <td class="fw-semibold"><?= e((string) $r['machine']) ?></td>
+                            <td>
+                                <div class="fw-semibold"><?= e((string) $r['machine']) ?></div>
+                                <span class="badge bg-light text-secondary border text-capitalize" style="font-size:0.68rem;"><?= e($rCat) ?></span>
+                            </td>
                             <td>
                                 <?php if ($pdo !== null): ?>
-                                    <form method="post" action="rates.php" id="rateForm<?= (int) $r['id'] ?>" class="d-flex gap-2 align-items-center">
+                                    <form method="post" action="rates.php" id="rateForm<?= (int) $r['id'] ?>">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="update_rate">
                                         <input type="hidden" name="rate_id" value="<?= (int) $r['id'] ?>">
                                         <input type="text" name="operation_name" value="<?= e((string) $r['work_type']) ?>" class="form-control form-control-sm">
+                                    </form>
                                 <?php else: ?>
                                     <?= e((string) $r['work_type']) ?>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if ($pdo !== null): ?>
+                                    <select name="unit_label" class="form-select form-select-sm" form="rateForm<?= (int) $r['id'] ?>">
+                                        <?php foreach ($unitOptions as $uOpt): ?>
+                                            <option value="<?= e($uOpt) ?>" <?= $rUnit === $uOpt ? 'selected' : '' ?>><?= e($uOpt) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php else: ?>
+                                    <?= e($rUnit) ?>
                                 <?php endif; ?>
                             </td>
                             <td>
@@ -170,8 +234,12 @@ require __DIR__ . '/includes/layout_header.php';
                             <td class="text-end text-nowrap">
                                 <?php if ($pdo !== null): ?>
                                     <button type="submit" form="rateForm<?= (int) $r['id'] ?>" class="btn btn-outline-success btn-sm py-0 px-2" title="Save"><i class="bi bi-check2"></i></button>
-                                    </form>
-                                    <form method="post" action="rates.php" class="d-inline" onsubmit="return confirm('Delete this rate?');">
+                                    <form method="post"
+                                          action="rates.php"
+                                          class="d-inline"
+                                          data-swal-title="Delete Work Rate?"
+                                          data-swal-confirm="क्या आप इस Rate को हटाना चाहते हैं?"
+                                          data-swal-confirm-btn="हाँ, हटाएं">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="delete_rate">
                                         <input type="hidden" name="rate_id" value="<?= (int) $r['id'] ?>">
