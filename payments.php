@@ -212,7 +212,7 @@ require __DIR__ . '/includes/layout_header.php';
     </div>
 </div>
 
-<div class="agro-card p-3 p-md-4 mb-4">
+<div class="agro-card p-3 p-md-4 mb-4" id="payment-links">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h2 class="h6 fw-bold mb-0">Generated UPI Payment Links &amp; QR Requests (<?= count($paymentLinks) ?>)</h2>
