@@ -9,6 +9,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/services/settings_service.php';
+require_once __DIR__ . '/includes/services/payment_link_service.php';
 
 $pdo = agro_page_bootstrap();
 $business = current_business();
@@ -53,6 +54,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
             'land_katha_to_decimal' => (string) max(1, (float) ($_POST['land_katha_to_decimal'] ?? 5)),
         ]);
         flash_set('success', 'Land measurement configuration सहेजा गया।');
+    } elseif ($action === 'update_upi') {
+        $upiId = trim((string) ($_POST['upi_id'] ?? ''));
+        if ($upiId !== '' && !payment_link_is_valid_upi($upiId)) {
+            flash_set('danger', 'कृपया सही UPI ID दर्ज करें (जैसे: 9800000001@ybl या name@okaxis)।');
+        } else {
+            settings_save_map($pdo, $businessId, [
+                'upi_id' => $upiId,
+                'upi_payee_name' => trim((string) ($_POST['upi_payee_name'] ?? '')),
+                'upi_merchant_code' => preg_replace('/[^0-9]/', '', (string) ($_POST['upi_merchant_code'] ?? '')),
+                'upi_include_tr' => isset($_POST['upi_include_tr']) ? '1' : '0',
+                'public_base_url' => rtrim(trim((string) ($_POST['public_base_url'] ?? '')), '/'),
+            ]);
+            flash_set('success', 'UPI Payment Link और QR सेटिंग्स सहेजी गईं।');
+        }
     } elseif ($action === 'change_password') {
         if ($userId <= 0) {
             flash_set('danger', 'Password बदलने के लिए real MySQL user से login होना जरूरी है।');
@@ -154,6 +169,47 @@ require __DIR__ . '/includes/layout_header.php';
                 </button>
             </form>
         </div>
+
+        <div class="agro-card p-3 p-md-4 mt-3" id="upi-settings">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-qr-code text-success me-1"></i>UPI Payment Link &amp; QR Settings</h2>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">NPCI UPI</span>
+            </div>
+            <div class="small text-muted mb-3">यहाँ सेव की गई UPI ID का उपयोग सभी Payment Links और QR Codes में अपने आप होगा।</div>
+            <form method="post" action="settings.php">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update_upi">
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Business / Personal UPI ID (VPA)</label>
+                        <input type="text" name="upi_id" class="form-control form-control-sm" value="<?= e($settingsMap['upi_id'] ?? '') ?>" placeholder="e.g. 9800000001@ybl">
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Payee Display Name</label>
+                        <input type="text" name="upi_payee_name" class="form-control form-control-sm" value="<?= e($settingsMap['upi_payee_name'] ?? ($profile['name'] ?? $business['name'])) ?>">
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Public Base URL (Optional)</label>
+                        <input type="url" name="public_base_url" class="form-control form-control-sm" value="<?= e($settingsMap['public_base_url'] ?? '') ?>" placeholder="Auto-detected if blank">
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Merchant MCC (Optional)</label>
+                        <input type="text" name="upi_merchant_code" maxlength="4" class="form-control form-control-sm" value="<?= e($settingsMap['upi_merchant_code'] ?? '') ?>" placeholder="e.g. 0763 (Merchant VPA only)">
+                    </div>
+                </div>
+                <div class="form-check mb-3 small">
+                    <input class="form-check-input" type="checkbox" name="upi_include_tr" id="upiIncludeTr" <?= ($settingsMap['upi_include_tr'] ?? '0') === '1' ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="upiIncludeTr">
+                        Include Transaction Reference (<code>tr</code>) — केवल Business/Merchant UPI ID के लिए चालू करें
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-success btn-sm" <?= $pdo === null ? 'disabled' : '' ?>>
+                    <i class="bi bi-check2-circle me-1"></i>Save UPI &amp; QR Settings
+                </button>
+            </form>
+        </div>
     </div>
 
     <div class="col-12 col-xl-6">
@@ -221,13 +277,25 @@ require __DIR__ . '/includes/layout_header.php';
                                 <td class="text-nowrap"><?= e($bk['size_human']) ?></td>
                                 <td class="text-end text-nowrap">
                                     <a href="settings.php?download=<?= urlencode($bk['filename']) ?>" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Download"><i class="bi bi-download"></i></a>
-                                    <form method="post" action="settings.php" class="d-inline" onsubmit="return confirm('Restore this snapshot? Current workspace data will be replaced by this backup.');">
+                                    <form method="post"
+                                          action="settings.php"
+                                          class="d-inline"
+                                          data-swal-icon="warning"
+                                          data-swal-color="#0284c7"
+                                          data-swal-title="Restore Backup Snapshot?"
+                                          data-swal-confirm="यह snapshot restore करने पर वर्तमान डेटा इस backup से बदल जाएगा। क्या आप जारी रखना चाहते हैं?"
+                                          data-swal-confirm-btn="हाँ, Restore करें">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="restore_backup">
                                         <input type="hidden" name="filename" value="<?= e($bk['filename']) ?>">
                                         <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2" <?= $pdo === null ? 'disabled' : '' ?>>Restore</button>
                                     </form>
-                                    <form method="post" action="settings.php" class="d-inline" onsubmit="return confirm('Delete this backup snapshot permanently?');">
+                                    <form method="post"
+                                          action="settings.php"
+                                          class="d-inline"
+                                          data-swal-title="Delete Backup Snapshot?"
+                                          data-swal-confirm="क्या आप इस backup snapshot को स्थायी रूप से हटाना चाहते हैं?"
+                                          data-swal-confirm-btn="हाँ, हटाएं">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="delete_backup">
                                         <input type="hidden" name="filename" value="<?= e($bk['filename']) ?>">
