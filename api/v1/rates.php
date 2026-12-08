@@ -23,12 +23,27 @@ if ($method === 'GET') {
 $input = api_json_input();
 
 if ($method === 'POST') {
+    if (($input['type'] ?? '') === 'work_type') {
+        $res = rate_create_work_type(
+            $pdo,
+            $businessId,
+            (string) ($input['machine_name'] ?? ''),
+            (string) ($input['description'] ?? ''),
+            (string) ($input['category'] ?? 'land')
+        );
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        json_response(['status' => 'ok', 'id' => $res['id']], 201);
+    }
+
     $res = rate_create(
         $pdo,
         $businessId,
         (int) ($input['work_type_id'] ?? 0),
         (string) ($input['operation_name'] ?? ''),
-        (float) ($input['rate_per_katha'] ?? 0)
+        (float) ($input['rate_per_katha'] ?? 0),
+        (string) ($input['unit_label'] ?? 'कट्ठा')
     );
     if (!$res['ok']) {
         json_response(['status' => 'error', 'message' => $res['error']], 422);
@@ -44,7 +59,8 @@ if ($method === 'PUT' || $method === 'PATCH') {
         $id,
         (string) ($input['operation_name'] ?? ''),
         (float) ($input['rate_per_katha'] ?? 0),
-        isset($input['is_active']) ? (int) $input['is_active'] : 1
+        isset($input['is_active']) ? (int) $input['is_active'] : 1,
+        isset($input['unit_label']) ? (string) $input['unit_label'] : null
     );
     if (!$res['ok']) {
         json_response(['status' => 'error', 'message' => $res['error']], 422);
