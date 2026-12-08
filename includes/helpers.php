@@ -14,6 +14,17 @@ function e(string $value): string
 }
 
 /**
+ * Build a cache-busted asset URL using both app version and file modification timestamp.
+ */
+function agro_asset_url(string $relativePath, string $prefix = ''): string
+{
+    $clean = ltrim(str_replace('\\', '/', $relativePath), '/');
+    $full = AGRO_ROOT . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+    $mtime = is_file($full) ? (string) filemtime($full) : '0';
+    return $prefix . $clean . '?v=' . rawurlencode(agro_version() . '.' . $mtime);
+}
+
+/**
  * Format numeric amount in Indian Rupee notation.
  */
 function format_inr(float $amount): string
