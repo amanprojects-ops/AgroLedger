@@ -46,6 +46,31 @@ if ($method === 'POST') {
         }
         json_response(['status' => 'ok', 'adjusted' => $res['adjusted']]);
     }
+    if ($type === 'settle_due') {
+        $res = payment_settle_customer_due(
+            $pdo,
+            $businessId,
+            (int) ($input['customer_id'] ?? 0),
+            [
+                'payment_date' => (string) ($input['payment_date'] ?? ($input['date'] ?? date('Y-m-d'))),
+                'payment_mode' => (string) ($input['payment_mode'] ?? 'cash'),
+                'use_advance' => !empty($input['use_advance']),
+                'settle_amount' => $input['amount'] ?? ($input['settle_amount'] ?? null),
+                'note' => (string) ($input['note'] ?? ''),
+                'user_id' => isset($auth['user_id']) ? (int) $auth['user_id'] : null,
+            ]
+        );
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        json_response([
+            'status' => 'ok',
+            'id' => $res['payment_id'],
+            'settled_amount' => $res['settled_amount'],
+            'advance_used' => $res['advance_used'],
+            'cash_paid' => $res['cash_paid'],
+        ], 201);
+    }
 
     $res = payment_record($pdo, $businessId, $input);
     if (!$res['ok']) {
