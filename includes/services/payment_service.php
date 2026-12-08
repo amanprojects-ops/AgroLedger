@@ -6,6 +6,7 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/db_installer.php';
 require_once __DIR__ . '/customer_service.php';
 
 /**
@@ -183,6 +184,43 @@ function advance_record(PDO $pdo, int $businessId, array $input): array
 }
 
 /**
+ * Allocate an advance amount FIFO inside an active DB transaction and log the adjustment payment.
+ */
+function _advance_allocate_fifo(PDO $pdo, int $businessId, int $customerId, float $amount, string $adjustDate, string $note): float
+{
+    $advStmt = $pdo->prepare(
+        'SELECT id, amount, adjusted_amount FROM advances
+         WHERE business_id = ? AND customer_id = ? AND amount > adjusted_amount
+         ORDER BY advance_date ASC, id ASC'
+    );
+    $advStmt->execute([$businessId, $customerId]);
+    $remainingToAllocate = round($amount, 2);
+
+    $updAdv = $pdo->prepare('UPDATE advances SET adjusted_amount = ? WHERE business_id = ? AND id = ?');
+    foreach ($advStmt->fetchAll() as $adv) {
+        if ($remainingToAllocate <= 0) {
+            break;
+        }
+        $avail = round((float) $adv['amount'] - (float) $adv['adjusted_amount'], 2);
+        $take = min($avail, $remainingToAllocate);
+        $newAdj = round((float) $adv['adjusted_amount'] + $take, 2);
+        $updAdv->execute([$newAdj, $businessId, (int) $adv['id']]);
+        $remainingToAllocate = round($remainingToAllocate - $take, 2);
+    }
+
+    $allocated = round($amount - $remainingToAllocate, 2);
+    if ($allocated > 0) {
+        $payStmt = $pdo->prepare(
+            'INSERT INTO payments (business_id, customer_id, work_record_id, payment_date, amount, payment_mode, note)
+             VALUES (?, ?, NULL, ?, ?, ?, ?)'
+        );
+        $payStmt->execute([$businessId, $customerId, $adjustDate, $allocated, 'other', $note]);
+    }
+
+    return $allocated;
+}
+
+/**
  * Adjust a customer's available Advance balance against their Due amount atomically.
  *
  * @return array{ok:bool,error:?string,adjusted:float}
@@ -212,35 +250,7 @@ function advance_adjust_against_due(PDO $pdo, int $businessId, int $customerId, 
 
     try {
         $pdo->beginTransaction();
-
-        // FIFO allocation across customer's unadjusted advances
-        $advStmt = $pdo->prepare(
-            'SELECT id, amount, adjusted_amount FROM advances
-             WHERE business_id = ? AND customer_id = ? AND amount > adjusted_amount
-             ORDER BY advance_date ASC, id ASC'
-        );
-        $advStmt->execute([$businessId, $customerId]);
-        $remainingToAllocate = $amount;
-
-        $updAdv = $pdo->prepare('UPDATE advances SET adjusted_amount = ? WHERE business_id = ? AND id = ?');
-        foreach ($advStmt->fetchAll() as $adv) {
-            if ($remainingToAllocate <= 0) {
-                break;
-            }
-            $avail = round((float) $adv['amount'] - (float) $adv['adjusted_amount'], 2);
-            $take = min($avail, $remainingToAllocate);
-            $newAdj = round((float) $adv['adjusted_amount'] + $take, 2);
-            $updAdv->execute([$newAdj, $businessId, (int) $adv['id']]);
-            $remainingToAllocate = round($remainingToAllocate - $take, 2);
-        }
-
-        // Record corresponding payment entry for due reduction
-        $payStmt = $pdo->prepare(
-            'INSERT INTO payments (business_id, customer_id, work_record_id, payment_date, amount, payment_mode, note)
-             VALUES (?, ?, NULL, ?, ?, ?, ?)'
-        );
-        $payStmt->execute([$businessId, $customerId, $adjustDate, $amount, 'other', 'Adjusted from Advance balance']);
-
+        _advance_allocate_fifo($pdo, $businessId, $customerId, $amount, $adjustDate, 'Adjusted from Advance balance');
         $pdo->commit();
         return ['ok' => true, 'error' => null, 'adjusted' => $amount];
     } catch (Throwable $e) {
@@ -248,6 +258,158 @@ function advance_adjust_against_due(PDO $pdo, int $businessId, int $customerId, 
             $pdo->rollBack();
         }
         return ['ok' => false, 'error' => 'Advance adjustment failed: ' . $e->getMessage(), 'adjusted' => 0.0];
+    }
+}
+
+/**
+ * Directly settle a customer's outstanding Due balance atomically (with optional Advance auto-adjustment).
+ *
+ * @param array{payment_date?:string,payment_mode?:string,use_advance?:mixed,settle_amount?:mixed,note?:string,user_id?:int|null} $options
+ * @return array{ok:bool,error:?string,settled_amount:float,advance_used:float,cash_paid:float,payment_id:?int}
+ */
+function payment_settle_customer_due(PDO $pdo, int $businessId, int $customerId, array $options = []): array
+{
+    $customer = customer_find($pdo, $businessId, $customerId);
+    if ($customer === null) {
+        return [
+            'ok' => false,
+            'error' => 'Customer not found.',
+            'settled_amount' => 0.0,
+            'advance_used' => 0.0,
+            'cash_paid' => 0.0,
+            'payment_id' => null,
+        ];
+    }
+
+    $dueAmount = round((float) $customer['due_amount'], 2);
+    if ($dueAmount <= 0) {
+        return [
+            'ok' => false,
+            'error' => 'इस ग्राहक पर कोई बकाया (Due) शेष नहीं है।',
+            'settled_amount' => 0.0,
+            'advance_used' => 0.0,
+            'cash_paid' => 0.0,
+            'payment_id' => null,
+        ];
+    }
+
+    $requestedAmount = isset($options['settle_amount']) && (float) $options['settle_amount'] > 0
+        ? round((float) $options['settle_amount'], 2)
+        : $dueAmount;
+
+    if ($requestedAmount > $dueAmount) {
+        return [
+            'ok' => false,
+            'error' => 'Settlement राशि कुल बकाया (Due) से अधिक नहीं हो सकती।',
+            'settled_amount' => 0.0,
+            'advance_used' => 0.0,
+            'cash_paid' => 0.0,
+            'payment_id' => null,
+        ];
+    }
+
+    $paymentDate = trim((string) ($options['payment_date'] ?? date('Y-m-d')));
+    if ($paymentDate === '') {
+        $paymentDate = date('Y-m-d');
+    }
+    $mode = (string) ($options['payment_mode'] ?? 'cash');
+    if (!in_array($mode, ['cash', 'upi', 'bank', 'other'], true)) {
+        $mode = 'cash';
+    }
+    $useAdvance = !empty($options['use_advance']);
+    $note = trim((string) ($options['note'] ?? ''));
+    if ($note === '') {
+        $note = 'Direct Full Settlement (Hisab Clear)';
+    }
+
+    try {
+        $pdo->beginTransaction();
+
+        $fresh = customer_find($pdo, $businessId, $customerId);
+        $currentDue = $fresh ? round((float) $fresh['due_amount'], 2) : 0.0;
+        $availAdvance = $fresh ? round((float) $fresh['advance_balance'], 2) : 0.0;
+
+        if ($currentDue <= 0) {
+            $pdo->rollBack();
+            return [
+                'ok' => false,
+                'error' => 'इस ग्राहक पर कोई बकाया (Due) शेष नहीं है।',
+                'settled_amount' => 0.0,
+                'advance_used' => 0.0,
+                'cash_paid' => 0.0,
+                'payment_id' => null,
+            ];
+        }
+
+        $targetAmount = min($currentDue, $requestedAmount);
+        $advanceUsed = 0.0;
+        if ($useAdvance && $availAdvance > 0) {
+            $toAdjust = min($availAdvance, $targetAmount);
+            $advanceUsed = _advance_allocate_fifo(
+                $pdo,
+                $businessId,
+                $customerId,
+                $toAdjust,
+                $paymentDate,
+                'Direct settle: Advance adjusted'
+            );
+        }
+
+        $cashPaid = round(max(0.0, $targetAmount - $advanceUsed), 2);
+        $paymentId = null;
+        if ($cashPaid > 0) {
+            $payStmt = $pdo->prepare(
+                'INSERT INTO payments (business_id, customer_id, work_record_id, payment_date, amount, payment_mode, note)
+                 VALUES (?, ?, NULL, ?, ?, ?, ?)'
+            );
+            $payStmt->execute([
+                $businessId,
+                $customerId,
+                $paymentDate,
+                $cashPaid,
+                $mode,
+                substr($note, 0, 255),
+            ]);
+            $paymentId = (int) $pdo->lastInsertId();
+        }
+
+        if ($targetAmount >= $currentDue && agro_table_exists($pdo, 'payment_links')) {
+            $updLinks = $pdo->prepare(
+                "UPDATE payment_links SET status = 'paid', paid_payment_id = ?, paid_at = ?
+                 WHERE business_id = ? AND customer_id = ? AND status = 'active'"
+            );
+            $updLinks->execute([$paymentId, date('Y-m-d H:i:s'), $businessId, $customerId]);
+        }
+
+        $pdo->commit();
+        record_audit_log(
+            $pdo,
+            $businessId,
+            isset($options['user_id']) ? (int) $options['user_id'] : null,
+            'customer_due_settled',
+            "Customer #{$customerId} settled ₹{$targetAmount} (Adv: ₹{$advanceUsed}, Cash/UPI: ₹{$cashPaid})"
+        );
+
+        return [
+            'ok' => true,
+            'error' => null,
+            'settled_amount' => $targetAmount,
+            'advance_used' => $advanceUsed,
+            'cash_paid' => $cashPaid,
+            'payment_id' => $paymentId,
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return [
+            'ok' => false,
+            'error' => 'Direct settlement failed: ' . $e->getMessage(),
+            'settled_amount' => 0.0,
+            'advance_used' => 0.0,
+            'cash_paid' => 0.0,
+            'payment_id' => null,
+        ];
     }
 }
 
