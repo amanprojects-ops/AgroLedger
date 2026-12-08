@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/app.php';
+require_once dirname(__DIR__) . '/includes/db_installer.php';
 
 /**
  * Load database connection settings with XAMPP defaults.
@@ -60,6 +61,7 @@ function agro_db(): ?PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
+        agro_ensure_schema_upgrades($pdo);
     } catch (PDOException $e) {
         $pdo = null;
     }
