@@ -12,6 +12,14 @@ enum class SyncMode(val label: String) {
     OFFLINE_QUEUE("Offline Queue Only")
 }
 
+enum class WorkCategory(val key: String, val label: String, val defaultUnit: String) {
+    LAND("land", "Field/Land", "कट्ठा"),
+    TROLLEY("trolley", "Trolley/Saman", "Trip"),
+    PRODUCT("product", "Products", "Trolley"),
+    HOURLY("hourly", "Hourly", "Hour"),
+    CUSTOM("custom", "Custom", "Fixed")
+}
+
 data class ApiHealthStatus(
     val version: String,
     val dbConnected: Boolean,
@@ -41,7 +49,9 @@ data class WorkRateItem(
     val id: Int,
     val machine: String,
     val workType: String,
-    val ratePerKatha: Double
+    val ratePerKatha: Double,
+    val category: String = "land",
+    val unitLabel: String = "कट्ठा"
 )
 
 data class CustomerItem(
@@ -63,7 +73,22 @@ data class WorkRecordItem(
     val totalKatha: Double,
     val expectedAmount: Double,
     val paidAmount: Double,
-    val dueAmount: Double
+    val dueAmount: Double,
+    val workCategory: String = "land",
+    val quantity: Double = 0.0,
+    val unitLabel: String = "कट्ठा"
+)
+
+data class PaymentLinkItem(
+    val id: Int,
+    val customerName: String,
+    val amount: Double,
+    val upiId: String,
+    val note: String,
+    val upiUri: String,
+    val payUrl: String,
+    val whatsappUrl: String,
+    val status: String
 )
 
 data class ExpenseItem(
