@@ -6,6 +6,7 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/db_installer.php';
 require_once dirname(__DIR__) . '/security.php';
 
 /**
@@ -224,6 +225,9 @@ function settings_create_backup(PDO $pdo, int $businessId, ?string $baseDir = nu
         'advances',
         'settings',
     ];
+    if (agro_table_exists($pdo, 'payment_links')) {
+        $tables[] = 'payment_links';
+    }
 
     $data = ['business' => $profile];
     foreach ($tables as $table) {
@@ -326,8 +330,13 @@ function settings_restore_backup(PDO $pdo, int $businessId, string $filename, ?s
     }
 
     $data = $decoded['data'];
+    $hasPayLinks = agro_table_exists($pdo, 'payment_links');
     $deleteOrder = ['payments', 'advances', 'expenses', 'work_records', 'land_measurements', 'work_rates', 'work_types', 'customers', 'settings'];
     $insertOrder = ['customers', 'work_types', 'work_rates', 'land_measurements', 'work_records', 'expenses', 'payments', 'advances', 'settings'];
+    if ($hasPayLinks) {
+        array_unshift($deleteOrder, 'payment_links');
+        $insertOrder[] = 'payment_links';
+    }
 
     try {
         $pdo->beginTransaction();
