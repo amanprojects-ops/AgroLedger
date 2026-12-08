@@ -1,6 +1,6 @@
 <?php
 /**
- * AgroLedger - Customer Due List (बकाया सूची) (Phase 4)
+ * AgroLedger - Customer Due List (बकाया सूची) with Direct Settle & UPI QR (Phase 4/8)
  */
 
 declare(strict_types=1);
@@ -13,8 +13,38 @@ require_once __DIR__ . '/includes/services/payment_service.php';
 $pdo = agro_page_bootstrap();
 $business = current_business();
 $businessId = (int) $business['id'];
+$authUser = auth_user();
+$userId = $authUser && !empty($authUser['id']) ? (int) $authUser['id'] : null;
 $pageTitle = 'Due List (बकाया सूची)';
 $activePage = 'due_list';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
+    if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
+        flash_set('danger', 'Security token expired.');
+        header('Location: due_list.php');
+        exit;
+    }
+
+    if (($_POST['action'] ?? '') === 'settle_due') {
+        $cid = (int) ($_POST['customer_id'] ?? 0);
+        $res = payment_settle_customer_due($pdo, $businessId, $cid, [
+            'payment_date' => (string) ($_POST['payment_date'] ?? date('Y-m-d')),
+            'payment_mode' => (string) ($_POST['payment_mode'] ?? 'cash'),
+            'use_advance' => !empty($_POST['use_advance']),
+            'settle_amount' => $_POST['settle_amount'] ?? null,
+            'note' => (string) ($_POST['note'] ?? ''),
+            'user_id' => $userId,
+        ]);
+        if ($res['ok']) {
+            flash_set('success', 'बकाया चुकता (Settled)! कुल ' . format_inr($res['settled_amount']) . ' दर्ज हुए।');
+        } else {
+            flash_set('danger', (string) $res['error']);
+        }
+    }
+
+    header('Location: due_list.php');
+    exit;
+}
 
 $dueCustomers = $pdo !== null ? due_list_customers($pdo, $businessId) : [];
 $totalOutstanding = 0.0;
@@ -75,7 +105,32 @@ require __DIR__ . '/includes/layout_header.php';
                         <td class="text-end"><span class="badge bg-danger-subtle text-danger fs-6 agro-num"><?= format_inr((float) $c['due_amount']) ?></span></td>
                         <td class="text-end text-primary agro-num"><?= format_inr((float) $c['advance_balance']) ?></td>
                         <td class="text-end text-nowrap">
-                            <a href="payments.php?customer_id=<?= (int) $c['id'] ?>" class="btn btn-success btn-sm py-0 px-2">Collect</a>
+                            <button type="button"
+                                    class="btn btn-success btn-sm py-0 px-2"
+                                    data-agro-settle-btn
+                                    data-customer-id="<?= (int) $c['id'] ?>"
+                                    data-customer-name="<?= e((string) $c['name']) ?>"
+                                    data-customer-phone="<?= e((string) ($c['phone'] ?? '')) ?>"
+                                    data-total-work="<?= e((string) $c['total_work']) ?>"
+                                    data-total-paid="<?= e((string) $c['total_paid']) ?>"
+                                    data-due="<?= e((string) $c['due_amount']) ?>"
+                                    data-advance="<?= e((string) $c['advance_balance']) ?>"
+                                    data-action-url="due_list.php"
+                                    data-return-url="due_list.php">
+                                <i class="bi bi-check2-all me-1"></i>Direct Settle
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-sm py-0 px-2"
+                                    title="Generate Payment Link &amp; QR"
+                                    data-agro-qr-btn
+                                    data-customer-id="<?= (int) $c['id'] ?>"
+                                    data-customer-name="<?= e((string) $c['name']) ?>"
+                                    data-customer-phone="<?= e((string) ($c['phone'] ?? '')) ?>"
+                                    data-amount="<?= e((string) $c['due_amount']) ?>"
+                                    data-note="Due Collection - <?= e((string) $c['name']) ?>">
+                                <i class="bi bi-qr-code me-1"></i>Pay / QR
+                            </button>
+                            <a href="payments.php?customer_id=<?= (int) $c['id'] ?>" class="btn btn-outline-success btn-sm py-0 px-2">Collect</a>
                             <a href="customers.php?view=<?= (int) $c['id'] ?>" class="btn btn-outline-secondary btn-sm py-0 px-2">Hisab</a>
                         </td>
                     </tr>
