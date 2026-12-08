@@ -21,6 +21,27 @@
         });
     }
 
+    function copyTextSafe(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise((resolve, reject) => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy') ? resolve() : reject(new Error('Copy failed'));
+            } catch (err) {
+                reject(err);
+            } finally {
+                ta.remove();
+            }
+        });
+    }
+
     function getCsrfToken() {
         const meta = document.querySelector('meta[name="csrf-token"]');
         if (meta && meta.content) {
@@ -462,19 +483,23 @@
                 }
 
                 const copyBtn = document.getElementById('agroCopyPayUrlBtn');
-                if (copyBtn && navigator.clipboard) {
+                if (copyBtn) {
                     copyBtn.addEventListener('click', () => {
-                        navigator.clipboard.writeText(link.pay_url).then(() => {
+                        copyTextSafe(link.pay_url).then(() => {
                             AgroSwal.toast('success', 'Shareable Payment Link copied!');
+                        }).catch(() => {
+                            AgroSwal.alert('info', 'Copy Link', link.pay_url);
                         });
                     });
                 }
 
                 const copyUpiBtn = document.getElementById('agroCopyUpiUriBtn');
-                if (copyUpiBtn && navigator.clipboard) {
+                if (copyUpiBtn) {
                     copyUpiBtn.addEventListener('click', () => {
-                        navigator.clipboard.writeText(link.upi_uri).then(() => {
+                        copyTextSafe(link.upi_uri).then(() => {
                             AgroSwal.toast('success', 'UPI Deep Link copied!');
+                        }).catch(() => {
+                            AgroSwal.alert('info', 'Copy UPI URI', link.upi_uri);
                         });
                     });
                 }
@@ -599,7 +624,15 @@
                         save_upi_to_settings: saveUpi
                     })
                 })
-                    .then((resp) => resp.json().then((data) => ({ ok: resp.ok, data: data })))
+                    .then((resp) => resp.text().then((raw) => {
+                        let data = {};
+                        try {
+                            data = JSON.parse(raw);
+                        } catch (e) {
+                            data = { status: 'error', message: 'Invalid server response (' + resp.status + ')' };
+                        }
+                        return { ok: resp.ok, data: data };
+                    }))
                     .then(({ ok, data }) => {
                         if (!ok || data.status !== 'ok') {
                             window.Swal.showValidationMessage(data.message || 'Payment link create नहीं हो सका।');
@@ -611,8 +644,8 @@
                         }
                         return data.link;
                     })
-                    .catch(() => {
-                        window.Swal.showValidationMessage('MySQL / API से संपर्क नहीं हो सका।');
+                    .catch((err) => {
+                        window.Swal.showValidationMessage((err && err.message) ? err.message : 'MySQL / API से संपर्क नहीं हो सका।');
                         return false;
                     });
             },
@@ -660,6 +693,9 @@
 
         const autoQr = document.getElementById('agroAutoQrTrigger');
         if (autoQr) {
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, '', 'work_history.php');
+            }
             openPaymentLinkModal({
                 customerId: autoQr.dataset.customerId || '',
                 customerName: autoQr.dataset.customerName || 'Customer',
@@ -801,13 +837,17 @@
             });
         }
 
+        let lastAutoPresetName = '';
+
         // Preset chip clicks (Trolley / Saman / Product / Hourly / Custom)
         document.querySelectorAll('.agro-preset-chip').forEach((chip) => {
             chip.addEventListener('click', () => {
                 document.querySelectorAll('.agro-preset-chip').forEach((c) => c.classList.remove('active'));
                 chip.classList.add('active');
+                const pName = chip.dataset.presetName || '';
+                lastAutoPresetName = pName;
                 if (itemNameEl) {
-                    itemNameEl.value = chip.dataset.presetName || '';
+                    itemNameEl.value = pName;
                 }
                 if (unitEl && chip.dataset.presetUnit) {
                     unitEl.value = chip.dataset.presetUnit;
@@ -864,7 +904,8 @@
                     qtyEl.value = '1';
                 }
                 const firstVisibleChip = document.querySelector(`[data-preset-cat="${cat}"] .agro-preset-chip`);
-                if (firstVisibleChip && (!itemNameEl || itemNameEl.value.trim() === '')) {
+                const isAutoOrEmpty = !itemNameEl || itemNameEl.value.trim() === '' || itemNameEl.value.trim() === lastAutoPresetName;
+                if (firstVisibleChip && isAutoOrEmpty) {
                     firstVisibleChip.click();
                 } else {
                     recalcNonLand();
@@ -873,6 +914,28 @@
                 recalcLand();
             }
         };
+
+        const dailyForm = document.getElementById('dailyWorkForm');
+        if (dailyForm) {
+            dailyForm.addEventListener('submit', (e) => {
+                const custSel = document.getElementById('workCustomerSelect');
+                const newCustInp = dailyForm.querySelector('input[name="new_customer_name"]');
+                if (custSel && custSel.value === '0' && (!newCustInp || newCustInp.value.trim() === '')) {
+                    e.preventDefault();
+                    AgroSwal.alert('warning', 'Customer चुनें', 'कृपया सूची से Customer चुनें या नया Customer Name दर्ज करें।');
+                    return;
+                }
+                if (currentCategory() !== 'land' && itemNameEl && itemNameEl.value.trim() === '') {
+                    e.preventDefault();
+                    AgroSwal.alert('warning', 'Work Type / Item लिखें', 'कृपया काम, ट्रॉली सामान या प्रोडक्ट का नाम चुनें या लिखें।');
+                    return;
+                }
+                if (expectedInput && (parseFloat(expectedInput.value) || 0) <= 0) {
+                    e.preventDefault();
+                    AgroSwal.alert('warning', 'Expected Amount', 'कृपया सही Expected Amount (> 0) दर्ज करें।');
+                }
+            });
+        }
 
         catPills.forEach((pill) => {
             pill.addEventListener('click', () => {
