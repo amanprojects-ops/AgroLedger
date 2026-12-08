@@ -1,6 +1,6 @@
 <?php
 /**
- * AgroLedger - Payments, Due Recovery & Separate Advance Management (Phase 4)
+ * AgroLedger - Payments, Due Recovery, Advance & Payment Links Management (Phase 4/8)
  */
 
 declare(strict_types=1);
@@ -10,10 +10,13 @@ require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/services/customer_service.php';
 require_once __DIR__ . '/includes/services/payment_service.php';
+require_once __DIR__ . '/includes/services/payment_link_service.php';
 
 $pdo = agro_page_bootstrap();
 $business = current_business();
 $businessId = (int) $business['id'];
+$authUser = auth_user();
+$userId = $authUser && !empty($authUser['id']) ? (int) $authUser['id'] : null;
 $pageTitle = 'Payments & Advance';
 $activePage = 'payments';
 
@@ -43,6 +46,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
             (string) ($_POST['adjust_date'] ?? date('Y-m-d'))
         );
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance राशि Due में adjust की गई।' : (string) $res['error']);
+    } elseif ($action === 'settle_due') {
+        $res = payment_settle_customer_due($pdo, $businessId, (int) ($_POST['customer_id'] ?? 0), [
+            'payment_date' => (string) ($_POST['payment_date'] ?? date('Y-m-d')),
+            'payment_mode' => (string) ($_POST['payment_mode'] ?? 'cash'),
+            'use_advance' => !empty($_POST['use_advance']),
+            'settle_amount' => $_POST['settle_amount'] ?? null,
+            'note' => (string) ($_POST['note'] ?? ''),
+            'user_id' => $userId,
+        ]);
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'हिसाब चुकता (Settled) किया गया।' : (string) $res['error']);
+    } elseif ($action === 'mark_link_paid') {
+        $res = payment_link_mark_paid($pdo, $businessId, (int) ($_POST['link_id'] ?? 0));
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Payment Link Paid चिह्नित किया गया और हिसाब में जोड़ा गया।' : (string) $res['error']);
+    } elseif ($action === 'cancel_link') {
+        $res = payment_link_cancel($pdo, $businessId, (int) ($_POST['link_id'] ?? 0));
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Payment Link रद्द किया गया।' : (string) $res['error']);
     }
 
     header('Location: payments.php');
@@ -53,6 +72,7 @@ $prefillCustomerId = (int) ($_GET['customer_id'] ?? 0);
 $customers = $pdo !== null ? customer_list_with_hisab($pdo, $businessId) : [];
 $payments = $pdo !== null ? payment_list($pdo, $businessId, ['limit' => 50]) : [];
 $advances = $pdo !== null ? advance_list($pdo, $businessId) : [];
+$paymentLinks = $pdo !== null ? payment_link_list($pdo, $businessId, 0, 20) : [];
 
 require __DIR__ . '/includes/layout_header.php';
 ?>
@@ -62,15 +82,19 @@ require __DIR__ . '/includes/layout_header.php';
         <div class="agro-card p-3 p-md-4 h-100">
             <h2 class="h6 fw-bold mb-1">Record Normal Payment (बकाया वसूली)</h2>
             <div class="small text-muted mb-3">सामान्य भुगतान और Due recovery यहाँ दर्ज करें।</div>
-            <form method="post" action="payments.php">
+            <form method="post" action="payments.php" id="recordPaymentForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="record_payment">
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Customer *</label>
-                    <select name="customer_id" class="form-select form-select-sm" required>
+                    <select name="customer_id" id="paymentCustomerSelect" class="form-select form-select-sm" required>
                         <option value="">Select Customer</option>
                         <?php foreach ($customers as $c): ?>
-                            <option value="<?= (int) $c['id'] ?>" <?= (int) $c['id'] === $prefillCustomerId ? 'selected' : '' ?>>
+                            <option value="<?= (int) $c['id'] ?>"
+                                    data-name="<?= e((string) $c['name']) ?>"
+                                    data-phone="<?= e((string) ($c['phone'] ?? '')) ?>"
+                                    data-due="<?= e((string) $c['due_amount']) ?>"
+                                <?= (int) $c['id'] === $prefillCustomerId ? 'selected' : '' ?>>
                                 <?= e((string) $c['name']) ?> (Due: <?= format_inr((float) $c['due_amount']) ?>)
                             </option>
                         <?php endforeach; ?>
@@ -93,15 +117,20 @@ require __DIR__ . '/includes/layout_header.php';
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Amount (₹) *</label>
-                    <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm agro-num" required>
+                    <input type="number" step="0.01" min="1" name="amount" id="paymentAmountInput" class="form-control form-control-sm agro-num" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Note</label>
-                    <input type="text" name="note" class="form-control form-control-sm" placeholder="Optional note">
+                    <input type="text" name="note" id="paymentNoteInput" class="form-control form-control-sm" placeholder="Optional note">
                 </div>
-                <button type="submit" class="btn btn-success btn-sm w-100" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
-                    <i class="bi bi-cash-coin me-1"></i>Save Payment
-                </button>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success btn-sm" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
+                        <i class="bi bi-cash-coin me-1"></i>Save Payment
+                    </button>
+                    <button type="button" id="paymentsQuickQrBtn" class="btn btn-outline-primary btn-sm" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
+                        <i class="bi bi-qr-code me-1"></i>Generate Payment Link &amp; QR
+                    </button>
+                </div>
             </form>
         </div>
     </div>
@@ -183,6 +212,100 @@ require __DIR__ . '/includes/layout_header.php';
     </div>
 </div>
 
+<div class="agro-card p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">Generated UPI Payment Links &amp; QR Requests (<?= count($paymentLinks) ?>)</h2>
+            <div class="small text-muted">WhatsApp या QR के जरिए ग्राहक से ऑनलाइन UPI भुगतान लें।</div>
+        </div>
+        <a href="settings.php#upi-settings" class="btn btn-outline-secondary btn-sm"><i class="bi bi-gear me-1"></i>UPI Settings</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+            <tr>
+                <th>Created</th>
+                <th>Customer</th>
+                <th>UPI ID &amp; Note</th>
+                <th class="text-end">Amount</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php if (empty($paymentLinks)): ?>
+                <tr><td colspan="6" class="text-center text-muted py-3">अभी कोई Payment Link / QR नहीं बनाया गया है।</td></tr>
+            <?php else: ?>
+                <?php foreach ($paymentLinks as $pl): ?>
+                    <tr>
+                        <td class="text-muted text-nowrap"><?= e(substr((string) $pl['created_at'], 0, 16)) ?></td>
+                        <td class="fw-semibold"><?= e((string) $pl['customer_name']) ?></td>
+                        <td>
+                            <code><?= e((string) $pl['upi_id']) ?></code>
+                            <?php if (!empty($pl['note'])): ?>
+                                <div class="text-muted" style="font-size:0.74rem;"><?= e((string) $pl['note']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-end fw-bold agro-num"><?= format_inr((float) $pl['amount']) ?></td>
+                        <td>
+                            <?php if ($pl['status'] === 'paid'): ?>
+                                <span class="badge bg-success-subtle text-success">Paid</span>
+                            <?php elseif ($pl['status'] === 'cancelled'): ?>
+                                <span class="badge bg-secondary-subtle text-secondary">Cancelled</span>
+                            <?php else: ?>
+                                <span class="badge bg-warning-subtle text-warning-emphasis">Active</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-sm py-0 px-2"
+                                    data-agro-qr-btn
+                                    data-existing-id="<?= (int) $pl['id'] ?>"
+                                    data-customer-name="<?= e((string) $pl['customer_name']) ?>"
+                                    data-amount="<?= e((string) $pl['amount']) ?>"
+                                    data-upi-id="<?= e((string) $pl['upi_id']) ?>"
+                                    data-note="<?= e((string) ($pl['note'] ?? '')) ?>"
+                                    data-status="<?= e((string) $pl['status']) ?>"
+                                    data-existing-upi-uri="<?= e((string) $pl['upi_uri']) ?>"
+                                    data-existing-pay-url="<?= e((string) $pl['pay_url']) ?>"
+                                    data-existing-wa-url="<?= e((string) $pl['whatsapp_url']) ?>">
+                                <i class="bi bi-qr-code me-1"></i>QR / Link
+                            </button>
+                            <?php if ($pl['status'] === 'active'): ?>
+                                <form method="post"
+                                      action="payments.php"
+                                      class="d-inline"
+                                      data-swal-icon="question"
+                                      data-swal-color="#15803d"
+                                      data-swal-title="Mark UPI Payment Received?"
+                                      data-swal-confirm="क्या इस Payment Link पर <?= e(format_inr((float) $pl['amount'])) ?> प्राप्त हो गया है?"
+                                      data-swal-confirm-btn="हाँ, Paid चिह्नित करें">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="mark_link_paid">
+                                    <input type="hidden" name="link_id" value="<?= (int) $pl['id'] ?>">
+                                    <button type="submit" class="btn btn-success btn-sm py-0 px-2">Mark Paid</button>
+                                </form>
+                                <form method="post"
+                                      action="payments.php"
+                                      class="d-inline"
+                                      data-swal-title="Cancel Payment Link?"
+                                      data-swal-confirm="क्या आप इस Payment Link को रद्द करना चाहते हैं?"
+                                      data-swal-confirm-btn="हाँ, Cancel करें">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="cancel_link">
+                                    <input type="hidden" name="link_id" value="<?= (int) $pl['id'] ?>">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2"><i class="bi bi-x-lg"></i></button>
+                                </form>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <div class="row g-3">
     <div class="col-12 col-xl-7">
         <div class="agro-card p-3 p-md-4">
@@ -222,7 +345,12 @@ require __DIR__ . '/includes/layout_header.php';
                                 <td class="text-end text-success fw-semibold agro-num"><?= format_inr((float) $p['amount']) ?></td>
                                 <td class="text-end">
                                     <?php if ($p['work_record_id'] === null): ?>
-                                        <form method="post" action="payments.php" class="d-inline" onsubmit="return confirm('Delete this recovery payment?');">
+                                        <form method="post"
+                                              action="payments.php"
+                                              class="d-inline"
+                                              data-swal-title="Delete Recovery Payment?"
+                                              data-swal-confirm="क्या आप इस भुगतान रिकॉर्ड को हटाना चाहते हैं?"
+                                              data-swal-confirm-btn="हाँ, हटाएं">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="delete_payment">
                                             <input type="hidden" name="payment_id" value="<?= (int) $p['id'] ?>">
@@ -278,5 +406,37 @@ require __DIR__ . '/includes/layout_header.php';
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('paymentsQuickQrBtn');
+    const sel = document.getElementById('paymentCustomerSelect');
+    const amt = document.getElementById('paymentAmountInput');
+    const note = document.getElementById('paymentNoteInput');
+    if (!btn || !sel) return;
+
+    btn.addEventListener('click', () => {
+        const opt = sel.options[sel.selectedIndex];
+        if (!opt || !opt.value) {
+            window.AgroSwal && window.AgroSwal.alert('warning', 'Customer चुनें', 'Payment Link / QR बनाने के लिए पहले Customer चुनें।');
+            return;
+        }
+        const chosenAmt = Number(amt && amt.value) > 0 ? amt.value : (opt.dataset.due || '0');
+        // Delegate to global QR button handler via temporary trigger
+        const temp = document.createElement('button');
+        temp.type = 'button';
+        temp.style.display = 'none';
+        temp.dataset.agroQrBtn = '1';
+        temp.dataset.customerId = opt.value;
+        temp.dataset.customerName = opt.dataset.name || 'Customer';
+        temp.dataset.customerPhone = opt.dataset.phone || '';
+        temp.dataset.amount = chosenAmt;
+        temp.dataset.note = (note && note.value.trim()) ? note.value.trim() : ('Payment - ' + (opt.dataset.name || ''));
+        document.body.appendChild(temp);
+        temp.click();
+        temp.remove();
+    });
+});
+</script>
 
 <?php require __DIR__ . '/includes/layout_footer.php'; ?>
