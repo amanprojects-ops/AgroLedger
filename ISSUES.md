@@ -240,3 +240,22 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 1. Added `SessionStore.kt` for persisting chosen server preset/URL, Bearer session, and `SyncMode` (`Auto` online + offline fallback vs `Offline Queue Only`).
 2. Integrated all backend endpoints in `AgroApiClient.kt` (`health.php`, `auth/login.php`, `auth/logout.php`, `customers.php`, `works.php`, `expenses.php`, `payments.php`, `reports.php`, `sync.php`).
 3. Updated `LoginScreen.kt` with 4 server connection preset chips and live `Test API Connection` (`health.php`), and expanded `DashboardScreen.kt` into 5 full tabs (`Home`, `Work`, `Expense`, `Due/Pay`, `Reports`) with Customer/Rate pickers, inline `+ New Customer`, Expense entry, and Payment/Advance collection dialogs.
+
+---
+
+## [ISSUE-010] Direct Settle, SweetAlert2 Project-Wide Alerts, Non-Land Work Types & UPI Payment Link/QR
+- **Status:** `RESOLVED`
+- **Module:** Services (`payment_service.php`, `payment_link_service.php`, `work_service.php`, `rate_service.php`), UI (`customers.php`, `due_list.php`, `payments.php`, `work.php`, `work_history.php`, `rates.php`, `settings.php`, `pay.php`), Assets (`assets/js/app.js`, `assets/js/lib/`), REST API (`api/v1/payment_links.php`, `payments.php`, `rates.php`, `settings.php`), Android (`DashboardScreen.kt`, `AgroApiClient.kt`, `AgroModels.kt`)
+- **Severity:** High (Core Billing, UX & Payment Collection)
+
+### Problem Statement
+1. **Customer & Hisab** and **Due List** lacked a one-click **Direct Settle** workflow to clear a customer's due (including optional Advance adjustment).
+2. Confirmation and notification alerts used native browser `confirm()` dialogs and Bootstrap alert banners instead of **SweetAlert2** across the entire project.
+3. **Daily Work Management** only supported agriculture land work (Bigha/Katha/Dhur) without selectable Work Types for **Trolley / Saman ढुलाई** (sand, bricks, soil, grain), **Products / Materials**, **Hourly** machinery, or **Custom** fixed work.
+4. No **NPCI UPI Payment Link & QR Code** generator existed for collecting customer dues or sharing via WhatsApp.
+
+### Resolution
+1. **Direct Settle:** Added `payment_settle_customer_due()` (reusing shared `_advance_allocate_fifo()` helper) with SweetAlert2 settlement modal on `customers.php` and `due_list.php`, Payment/Settlement ledger in Customer Hisab (`customers.php?view=ID`), REST API `settle_due`, offline sync support, and Android `DueAndPayTab`.
+2. **SweetAlert2 Everywhere:** Bundled local offline-ready `assets/js/lib/sweetalert2.all.min.js`, routed all PHP flash/page alerts via `#agroFlashData` / `#agroPageAlert`, and replaced every native `confirm()` across `customers.php`, `work_history.php`, `expenses.php`, `payments.php`, `rates.php`, and `settings.php` with `data-swal-confirm`.
+3. **Work Type Options:** Added `work_category` (`land`, `trolley`, `product`, `hourly`, `custom`), `quantity`, `unit_label`, `unit_rate` across schema (`agro_ensure_schema_upgrades()`), `rate_service.php`, `work_service.php`, `work.php` (preset chips + dynamic calculator), `rates.php`, `work_history.php`, and Android `AddWorkTab`.
+4. **NPCI UPI Payment Link & QR:** Researched NPCI `upi://pay` RFC 3986 `%20` URI rules, created `payment_links` schema & `payment_link_service.php`, bundled local `qrcode.min.js`, built `api/v1/payment_links.php`, public checkout page `pay.php`, UPI Settings in `settings.php`, WhatsApp sharing, QR PNG download, and `tests/phase8_test.php`.
