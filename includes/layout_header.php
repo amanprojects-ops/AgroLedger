@@ -14,12 +14,31 @@ $allBusinesses = demo_businesses();
 $dbStatus = agro_db_status();
 $authUser = auth_user();
 $flash = flash_get();
+
+$headerUpiId = '';
+$headerUpiName = $business['name'];
+if ($dbStatus['connected']) {
+    try {
+        require_once __DIR__ . '/services/settings_service.php';
+        $hdrPdo = agro_db();
+        if ($hdrPdo !== null) {
+            $hdrSettings = settings_get_map($hdrPdo, (int) $business['id']);
+            $headerUpiId = (string) ($hdrSettings['upi_id'] ?? '');
+            if (!empty($hdrSettings['upi_payee_name'])) {
+                $headerUpiName = (string) $hdrSettings['upi_payee_name'];
+            }
+        }
+    } catch (Throwable $e) {
+        // Ignore gracefully if settings table is unavailable.
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($pageTitle) ?> · <?= e(AGRO_APP_NAME) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +47,10 @@ $flash = flash_get();
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/app.css?v=<?= e(agro_version()) ?>" rel="stylesheet">
 </head>
-<body class="agro-body">
+<body class="agro-body"
+      data-upi-id="<?= e($headerUpiId) ?>"
+      data-upi-name="<?= e($headerUpiName) ?>"
+      data-business-name="<?= e($business['name']) ?>">
 <div class="agro-shell">
     <?php require __DIR__ . '/sidebar.php'; ?>
     <div class="agro-main">
@@ -86,8 +108,8 @@ $flash = flash_get();
 
         <main class="agro-content">
             <?php if ($flash): ?>
-                <div class="alert alert-<?= e($flash['type']) ?> alert-dismissible fade show py-2 small mb-3" role="alert">
-                    <?= e($flash['message']) ?>
-                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
+                <div id="agroFlashData"
+                     data-type="<?= e($flash['type']) ?>"
+                     data-message="<?= e($flash['message']) ?>"
+                     hidden></div>
             <?php endif; ?>
