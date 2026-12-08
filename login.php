@@ -94,11 +94,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <?php if ($flash): ?>
-            <div class="alert alert-<?= e($flash['type']) ?> py-2 small"><?= e($flash['message']) ?></div>
+            <div id="agroFlashData" data-type="<?= e($flash['type']) ?>" data-message="<?= e($flash['message']) ?>" hidden></div>
         <?php endif; ?>
 
         <?php if ($error): ?>
-            <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i><?= e($error) ?></div>
+            <div id="agroPageAlert" data-type="error" data-title="Login Failed" data-message="<?= e($error) ?>" hidden></div>
         <?php endif; ?>
 
         <form action="login.php" method="post" novalidate>
@@ -135,5 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </div>
+<script src="assets/js/lib/sweetalert2.all.min.js?v=<?= e(agro_version()) ?>"></script>
+<script src="assets/js/app.js?v=<?= e(agro_version()) ?>"></script>
 </body>
 </html>
