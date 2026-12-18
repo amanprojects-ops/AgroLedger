@@ -61,7 +61,11 @@ function agro_db(): ?PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
-        agro_ensure_schema_upgrades($pdo);
+        try {
+            agro_ensure_schema_upgrades($pdo);
+        } catch (Throwable $upgradeErr) {
+            // Keep active DB connection even if shared-hosting schema permissions disallow ALTER.
+        }
     } catch (PDOException $e) {
         $pdo = null;
     }
