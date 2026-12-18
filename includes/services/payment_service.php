@@ -184,6 +184,29 @@ function advance_record(PDO $pdo, int $businessId, array $input): array
 }
 
 /**
+ * Delete an unadjusted Advance entry belonging to the business tenant.
+ *
+ * @return array{ok:bool,error:?string}
+ */
+function advance_delete(PDO $pdo, int $businessId, int $advanceId): array
+{
+    $stmt = $pdo->prepare('SELECT id, adjusted_amount FROM advances WHERE business_id = ? AND id = ? LIMIT 1');
+    $stmt->execute([$businessId, $advanceId]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Advance record not found.'];
+    }
+    if ((float) $row['adjusted_amount'] > 0) {
+        return ['ok' => false, 'error' => 'यह Advance आंशिक या पूर्ण रूप से adjust हो चुका है—इसे सीधे हटाया नहीं जा सकता।'];
+    }
+
+    $del = $pdo->prepare('DELETE FROM advances WHERE business_id = ? AND id = ?');
+    $del->execute([$businessId, $advanceId]);
+    return ['ok' => true, 'error' => null];
+}
+
+/**
  * Allocate an advance amount FIFO inside an active DB transaction and log the adjustment payment.
  */
 function _advance_allocate_fifo(PDO $pdo, int $businessId, int $customerId, float $amount, string $adjustDate, string $note): float
