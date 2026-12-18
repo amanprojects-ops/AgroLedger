@@ -284,3 +284,20 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 ### Resolution
 - Designed a custom AgroLedger vector emblem (`assets/img/logo.svg`, `assets/img/favicon.svg`, `assets/img/logo-wordmark.svg`) featuring a two-tone sprouting agro leaf above golden-amber and mint ploughed field furrows, plus rendered anti-aliased `assets/img/favicon-32.png`, `assets/img/logo-256.png`, `assets/img/apple-touch-icon.png`, and multi-size root `favicon.ico`.
 - Added shared helpers `agro_favicon_tags()` and `agro_logo_img()` in `includes/helpers.php` and integrated them across all `<head>` templates, sidebar/offcanvas headers, auth pages, installer, public payment checkout (`pay.php`), and `README.md`.
+
+---
+
+## [ISSUE-013] Dynamic Database Installation in Setup Wizard & CLI Installer
+- **Status:** `RESOLVED`
+- **Module:** Installer (`install/index.php`, `includes/db_installer.php`, `database/install.php`)
+- **Severity:** High (Installation & Deployment)
+
+### Root Cause
+1. `database/schema.sql` and `database/seed.sql` contained hardcoded `CREATE DATABASE IF NOT EXISTS agroledger;` and `USE agroledger;` statements. When a user entered a custom database name in `install/index.php` (Step 3), `agro_execute_sql_file()` switched back to the static `agroledger` database, leaving the user's chosen database empty and breaking shared-hosting installs without `CREATE DATABASE` privilege.
+2. Step 4 (`Saharsa Units`) had `readonly` inputs and did not persist custom measurement settings into the newly created business in Step 5.
+
+### Resolution
+1. Updated `agro_execute_sql_file()` in `includes/db_installer.php` with `$targetDb` support to skip hardcoded `CREATE DATABASE` and `USE` statements during PHP-driven installation and enforce `USE $targetDb`.
+2. Updated `agro_install_database()` to try connecting directly to the target `dbname` first (for shared hosting without global `CREATE DATABASE` permissions) and fall back to creating the custom database automatically when absent, using `agro_sanitize_db_name()`.
+3. Updated `install/index.php` to preserve DB inputs on error, verify schema presence before Step 5 registration, allow editing & persisting Step 4 measurement units, and updated `database/install.php` to accept `--db=<name>`.
+4. Added `tests/installer_test.php` and verified dynamic installation into multiple custom MySQL databases.
