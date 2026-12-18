@@ -84,6 +84,9 @@
                 confirmButtonText: 'OK'
             });
         },
+        error(text, title) {
+            return this.alert('error', title || 'Error', text || '');
+        },
         confirm(opts) {
             if (!this.hasSwal()) {
                 return Promise.resolve({ isConfirmed: false });
@@ -190,6 +193,14 @@
         HTMLFormElement.prototype.submit.call(form);
     }
 
+    function localIsoDate() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
     function openDirectSettleModal(cfg) {
         if (!AgroSwal.hasSwal()) {
             return;
@@ -198,7 +209,7 @@
         const advance = Math.max(0, Number(cfg.advance) || 0);
         const totalWork = Number(cfg.totalWork) || 0;
         const totalPaid = Number(cfg.totalPaid) || 0;
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localIsoDate();
 
         if (due <= 0) {
             AgroSwal.alert('info', 'Hisab Already Clear', `${cfg.customerName || 'Customer'} का कोई बकाया (Due) शेष नहीं है।`);
