@@ -68,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login · <?= e(AGRO_APP_NAME) ?></title>
+    <?= agro_favicon_tags() ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -80,9 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="agro-login-card p-4 p-md-5">
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div class="d-flex align-items-center gap-3">
-                <div class="agro-brand-icon">
-                    <i class="bi bi-leaf-fill"></i>
-                </div>
+                <?= agro_logo_img('', 'agro-brand-logo', 42) ?>
                 <div>
                     <h1 class="h4 fw-bold mb-0"><?= e(AGRO_APP_NAME) ?></h1>
                     <div class="small text-muted">Multi-Business SaaS · v<?= e(agro_version()) ?></div>
