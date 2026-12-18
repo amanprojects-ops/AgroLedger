@@ -15,6 +15,11 @@ require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/db_installer.php';
 
 $cfg = agro_db_config();
+foreach ($argv ?? [] as $arg) {
+    if (str_starts_with($arg, '--db=')) {
+        $cfg['dbname'] = agro_sanitize_db_name(substr($arg, 5));
+    }
+}
 
 try {
     $pdo = agro_install_database($cfg, true, true);
