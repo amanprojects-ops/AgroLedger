@@ -57,6 +57,16 @@ body.agro-body {
     font-size: 1.15rem;
 }
 
+.agro-brand-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: block;
+    flex-shrink: 0;
+    object-fit: contain;
+    box-shadow: 0 2px 6px rgba(21, 128, 61, 0.18);
+}
+
 .agro-brand-sub {
     font-size: 0.74rem;
     color: var(--agro-muted);
