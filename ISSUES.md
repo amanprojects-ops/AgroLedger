@@ -245,7 +245,7 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 
 ## [ISSUE-010] Direct Settle, SweetAlert2 Project-Wide Alerts, Non-Land Work Types & UPI Payment Link/QR
 - **Status:** `RESOLVED`
-- **Module:** Services (`payment_service.php`, `payment_link_service.php`, `work_service.php`, `rate_service.php`), UI (`customers.php`, `due_list.php`, `payments.php`, `work.php`, `work_history.php`, `rates.php`, `settings.php`, `pay.php`), Assets (`assets/js/app.js`, `assets/js/lib/`), REST API (`api/v1/payment_links.php`, `payments.php`, `rates.php`, `settings.php`), Android (`DashboardScreen.kt`, `AgroApiClient.kt`, `AgroModels.kt`)
+- **Module:** Services (`payment_service.php`, `payment_link_service.php`, `work_service.php`, `rate_service.php`), UI (`customers.php`, `due_list.php`, `payments.php`, `work.php`, `work_history.php`, `rates.php`, `settings.php`, `pay.php`), Assets (`assets/js/app.js`, `assets/js/lib/`), REST API (`api/v1/payment_links.php`, `payments.php`, `rates.php`, `settings.php`)
 - **Severity:** High (Core Billing, UX & Payment Collection)
 
 ### Problem Statement
@@ -255,7 +255,18 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 4. No **NPCI UPI Payment Link & QR Code** generator existed for collecting customer dues or sharing via WhatsApp.
 
 ### Resolution
-1. **Direct Settle:** Added `payment_settle_customer_due()` (reusing shared `_advance_allocate_fifo()` helper) with SweetAlert2 settlement modal on `customers.php` and `due_list.php`, Payment/Settlement ledger in Customer Hisab (`customers.php?view=ID`), REST API `settle_due`, offline sync support, and Android `DueAndPayTab`.
+1. **Direct Settle:** Added `payment_settle_customer_due()` (reusing shared `_advance_allocate_fifo()` helper) with SweetAlert2 settlement modal on `customers.php` and `due_list.php`, Payment/Settlement ledger in Customer Hisab (`customers.php?view=ID`), REST API `settle_due`, and offline sync support.
 2. **SweetAlert2 Everywhere:** Bundled local offline-ready `assets/js/lib/sweetalert2.all.min.js`, routed all PHP flash/page alerts via `#agroFlashData` / `#agroPageAlert`, and replaced every native `confirm()` across `customers.php`, `work_history.php`, `expenses.php`, `payments.php`, `rates.php`, and `settings.php` with `data-swal-confirm`.
-3. **Work Type Options:** Added `work_category` (`land`, `trolley`, `product`, `hourly`, `custom`), `quantity`, `unit_label`, `unit_rate` across schema (`agro_ensure_schema_upgrades()`), `rate_service.php`, `work_service.php`, `work.php` (preset chips + dynamic calculator), `rates.php`, `work_history.php`, and Android `AddWorkTab`.
+3. **Work Type Options:** Added `work_category` (`land`, `trolley`, `product`, `hourly`, `custom`), `quantity`, `unit_label`, `unit_rate` across schema (`agro_ensure_schema_upgrades()`), `rate_service.php`, `work_service.php`, `work.php` (preset chips + dynamic calculator), `rates.php`, and `work_history.php`.
 4. **NPCI UPI Payment Link & QR:** Researched NPCI `upi://pay` RFC 3986 `%20` URI rules, created `payment_links` schema & `payment_link_service.php`, bundled local `qrcode.min.js`, built `api/v1/payment_links.php`, public checkout page `pay.php`, UPI Settings in `settings.php`, WhatsApp sharing, QR PNG download, and `tests/phase8_test.php`.
+
+---
+
+## [ISSUE-011] Separate Android Build — Removal of `android/` Directory from Web Repo
+- **Status:** `RESOLVED`
+- **Module:** Repository Structure & CI (`.github/workflows/release.yml`, `.gitignore`, `.htaccess`, `README.md`, `ISSUES.md`)
+- **Severity:** Low (Repository Hygiene)
+
+### Resolution
+- Removed the `android/` subproject from the web repository so the Android companion app can be built and maintained in a separate repository/project.
+- Cleaned up Android APK build steps and ignore/rewrite rules in `.github/workflows/release.yml`, `.gitignore`, `.htaccess`, and `README.md`, while preserving all Bearer-authenticated REST APIs under `api/v1/` and `includes/services/sync_service.php` for the standalone Android build.
