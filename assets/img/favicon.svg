@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AgroLedger Logo">
+  <defs>
+    <linearGradient id="agroGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="52%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+    <linearGradient id="furrowGold" x1="14" y1="44" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#agroGrad)"/>
+  <rect x="3.5" y="3.5" width="57" height="57" rx="13.5" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5"/>
+  <!-- Left secondary sprout leaflet -->
+  <path d="M23.5 39.5 C15 37.5, 13.5 27.5, 20.5 21.5 C25 27, 25.5 34.5, 23.5 39.5 Z" fill="#bbf7d0"/>
+  <!-- Primary Agro Leaf -->
+  <path d="M24.5 40.5 C19.5 27.5, 29.5 14.5, 49.5 14.5 C49.5 34.5, 37.5 43.5, 24.5 40.5 Z" fill="#ffffff"/>
+  <!-- Leaf midrib vein -->
+  <path d="M26 39 C31.5 32.5, 37.5 26, 44.5 19.5" fill="none" stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Tractor-ploughed field furrows -->
+  <path d="M13.5 47.5 Q32 39.5 50.5 47.5" fill="none" stroke="url(#furrowGold)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M18.5 53.5 Q33 47.5 47.5 53.5" fill="none" stroke="#dcfce7" stroke-width="2.8" stroke-linecap="round" stroke-opacity="0.9"/>
+</svg>
