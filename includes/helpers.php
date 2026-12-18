@@ -25,6 +25,32 @@ function agro_asset_url(string $relativePath, string $prefix = ''): string
 }
 
 /**
+ * Render HTML favicon and touch-icon link tags for all pages.
+ */
+function agro_favicon_tags(string $prefix = ''): string
+{
+    $svg = e(agro_asset_url('assets/img/favicon.svg', $prefix));
+    $png = e(agro_asset_url('assets/img/favicon-32.png', $prefix));
+    $ico = e(agro_asset_url('favicon.ico', $prefix));
+    $apple = e(agro_asset_url('assets/img/apple-touch-icon.png', $prefix));
+
+    return '<link rel="icon" type="image/svg+xml" href="' . $svg . '">' . "\n"
+        . '    <link rel="icon" type="image/png" sizes="32x32" href="' . $png . '">' . "\n"
+        . '    <link rel="shortcut icon" href="' . $ico . '">' . "\n"
+        . '    <link rel="apple-touch-icon" sizes="180x180" href="' . $apple . '">';
+}
+
+/**
+ * Render the custom AgroLedger SVG brand logo image element.
+ */
+function agro_logo_img(string $prefix = '', string $class = 'agro-brand-logo', int $size = 40): string
+{
+    $src = e(agro_asset_url('assets/img/logo.svg', $prefix));
+    $alt = e(AGRO_APP_NAME . ' Logo');
+    return '<img src="' . $src . '" alt="' . $alt . '" width="' . $size . '" height="' . $size . '" class="' . e($class) . '">';
+}
+
+/**
  * Format numeric amount in Indian Rupee notation.
  */
 function format_inr(float $amount): string
