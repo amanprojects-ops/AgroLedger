@@ -14,9 +14,7 @@ install/install.lock
 vendor/
 node_modules/
 dist/
-dist_apk/
 *.zip
-*.apk
 
 # Runtime Storage (keep folder placeholders)
 storage/logs/*.log
@@ -26,13 +24,6 @@ storage/uploads/*
 !storage/logs/.gitkeep
 !storage/backups/.gitkeep
 !storage/uploads/.gitkeep
-
-# Android Studio / Gradle
-android/.gradle/
-android/.idea/
-android/build/
-android/app/build/
-android/local.properties
 
 # OS
 Thumbs.db
