@@ -270,3 +270,17 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 ### Resolution
 - Removed the `android/` subproject from the web repository so the Android companion app can be built and maintained in a separate repository/project.
 - Cleaned up Android APK build steps and ignore/rewrite rules in `.github/workflows/release.yml`, `.gitignore`, `.htaccess`, and `README.md`, while preserving all Bearer-authenticated REST APIs under `api/v1/` and `includes/services/sync_service.php` for the standalone Android build.
+
+---
+
+## [ISSUE-012] Custom Vector Brand Logo & Multi-Size Favicon Integration
+- **Status:** `RESOLVED`
+- **Module:** Brand Assets (`assets/img/`, `favicon.ico`), Helpers (`includes/helpers.php`), Templates (`includes/layout_header.php`, `includes/sidebar.php`, `login.php`, `register.php`, `pay.php`, `install/index.php`, `assets/css/app.css`, `README.md`)
+- **Severity:** Medium (UI Branding & Browser Icons)
+
+### Root Cause
+- Bootstrap Icons v1.11.3 did not ship a `bi-leaf-fill` glyph, leaving `.agro-brand-icon` badges as solid green squares on sidebar and login screens, and no `<link rel="icon">` / `favicon.ico` / `apple-touch-icon.png` assets existed.
+
+### Resolution
+- Designed a custom AgroLedger vector emblem (`assets/img/logo.svg`, `assets/img/favicon.svg`, `assets/img/logo-wordmark.svg`) featuring a two-tone sprouting agro leaf above golden-amber and mint ploughed field furrows, plus rendered anti-aliased `assets/img/favicon-32.png`, `assets/img/logo-256.png`, `assets/img/apple-touch-icon.png`, and multi-size root `favicon.ico`.
+- Added shared helpers `agro_favicon_tags()` and `agro_logo_img()` in `includes/helpers.php` and integrated them across all `<head>` templates, sidebar/offcanvas headers, auth pages, installer, public payment checkout (`pay.php`), and `README.md`.
