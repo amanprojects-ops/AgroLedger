@@ -281,13 +281,42 @@ function api_issue_token(PDO $pdo, int $businessId, int $userId, string $deviceN
 }
 
 /**
+ * Extract Authorization header portably across Apache, CGI/FastCGI, Nginx, and CLI tests.
+ */
+function _api_get_authorization_header(?string $authHeader = null): string
+{
+    if ($authHeader !== null && trim($authHeader) !== '') {
+        return $authHeader;
+    }
+
+    foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $serverKey) {
+        if (!empty($_SERVER[$serverKey]) && is_string($_SERVER[$serverKey])) {
+            return $_SERVER[$serverKey];
+        }
+    }
+
+    if (function_exists('apache_request_headers')) {
+        $reqHeaders = apache_request_headers();
+        if (is_array($reqHeaders)) {
+            foreach ($reqHeaders as $k => $v) {
+                if (strtolower((string) $k) === 'authorization' && is_string($v) && trim($v) !== '') {
+                    return $v;
+                }
+            }
+        }
+    }
+
+    return '';
+}
+
+/**
  * Authenticate an incoming Bearer token and return user + business details.
  *
  * @return array<string, mixed>|null
  */
 function api_authenticate_bearer(PDO $pdo, ?string $authHeader = null): ?array
 {
-    $header = $authHeader ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
+    $header = _api_get_authorization_header($authHeader);
     if (!preg_match('/^\s*Bearer\s+([A-Za-z0-9]+)\s*$/i', $header, $matches)) {
         return null;
     }
@@ -324,7 +353,7 @@ function api_authenticate_bearer(PDO $pdo, ?string $authHeader = null): ?array
  */
 function api_revoke_token(PDO $pdo, ?string $authHeader = null): bool
 {
-    $header = $authHeader ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
+    $header = _api_get_authorization_header($authHeader);
     if (!preg_match('/^\s*Bearer\s+([A-Za-z0-9]+)\s*$/i', $header, $matches)) {
         return false;
     }
