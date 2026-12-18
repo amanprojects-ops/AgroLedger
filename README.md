@@ -1,6 +1,20 @@
 # AgroLedger
 
-**Smart Agriculture & Machinery Business Management** — Multi-Business SaaS Web Application (Core PHP + MySQL) with Saharsa Land Measurement System, Offline-Ready REST APIs, and Native Android Companion App.
+**Smart Agriculture & Machinery Business Management** — Multi-Business SaaS Web Application (Core PHP + MySQL) with Saharsa Land Measurement System, Trolley/Product/Hourly Work Types, Direct Settle, NPCI UPI Payment Links & QR Codes, and Offline-Ready REST APIs for the separate Android companion app.
+
+---
+
+## Preview Screenshots
+
+### Production Mode (MySQL Online)
+| Login Screen | Business Dashboard |
+| :---: | :---: |
+| ![Production Mode Login Screen](Demo_Previews/Production_Mode_login_screen.jpg) | ![Production Mode Dashboard](Demo_Previews/Production_Mode_Dashboard.jpg) |
+
+### Demo Preview Mode (MySQL Offline Fallback)
+| Demo Login Screen | Demo Preview Dashboard |
+| :---: | :---: |
+| ![Demo Login Screen](Demo_Previews/demo_login_screen.jpg) | ![Demo Preview Dashboard](Demo_Previews/Demo%20Preview%20Dashboard.jpg) |
 
 ---
 
@@ -24,9 +38,8 @@
   - One-click **Export Excel (UTF-8 CSV)** and **Print / Save PDF**.
 - **Settings, Security & Backup/Restore (`settings.php`):**
   - Business profile, measurement preferences, bcrypt password change, CSRF protection, and tenant-isolated JSON backup snapshots with SHA-256 checksums and point-and-click restore.
-- **Android Companion & Offline Sync (`android/`, `api/v1/`):**
-  - Bearer-authenticated REST APIs (`api/v1/auth/*`, `dashboard.php`, `customers.php`, `rates.php`, `works.php`, `expenses.php`, `payments.php`, `reports.php`, `settings.php`, `sync.php`).
-  - Native Kotlin + Material 3 Jetpack Compose app with local SQLite offline queue (`OfflineSyncStore`) and `SaharsaCalculator`.
+- **REST APIs for Separate Android Companion (`api/v1/`):**
+  - Bearer-authenticated REST APIs (`api/v1/auth/*`, `dashboard.php`, `customers.php`, `rates.php`, `works.php`, `expenses.php`, `payments.php`, `payment_links.php`, `reports.php`, `settings.php`, `sync.php`) ready for the standalone Android app build.
 
 ---
 
@@ -34,9 +47,8 @@
 
 ```text
 AgroLedger/
-├── api/v1/                 # Bearer-authenticated JSON REST APIs (Android & Web)
-├── android/                # Native Kotlin + Jetpack Compose companion app
-├── assets/                 # Light Professional CSS & interactive JS
+├── api/v1/                 # Bearer-authenticated JSON REST APIs (Web & separate Android app)
+├── assets/                 # Light Professional CSS, SweetAlert2, QRCode.js & interactive JS
 ├── config/                 # App version/theme config & MySQL PDO setup
 ├── database/               # schema.sql, seed.sql, and CLI installer (install.php)
 ├── includes/               # Auth, security/CSRF, Saharsa helpers, layout & services/
@@ -45,15 +57,16 @@ AgroLedger/
 ├── storage/                # Logs, uploads, and tenant backup snapshots
 ├── tests/                  # Automated PHP test suites
 ├── index.php               # Dashboard overview
-├── customers.php           # Customer directory & Hisab
-├── work.php                # Add / Edit daily work
-├── work_history.php        # Filterable work history
-├── rates.php               # Machine & per-Katha rate master
+├── customers.php           # Customer directory, Hisab & Direct Settle
+├── work.php                # Add / Edit daily work (Field, Trolley, Products, Hourly, Custom)
+├── work_history.php        # Filterable work history & QR triggers
+├── rates.php               # Machine, Trolley & Product multi-unit rate master
 ├── expenses.php            # Tractor / Driver / Other expenses
-├── payments.php            # Recovery payments & separate Advance ledger
-├── due_list.php            # Outstanding due list
+├── payments.php            # Recovery payments, separate Advance ledger & Payment Links
+├── due_list.php            # Outstanding due list & Direct Settle
+├── pay.php                 # Public UPI Payment Link & QR checkout page
 ├── reports.php             # Reports & Excel/PDF export
-└── settings.php            # Profile, security & Backup/Restore inventory
+└── settings.php            # Profile, UPI settings, security & Backup/Restore inventory
 ```
 
 ---
@@ -72,8 +85,8 @@ AgroLedger/
    - **Mobile:** `9800000001`
    - **Password:** `demo1234`
 
-### Android Companion Setup
-See [`android/README.md`](android/README.md) for opening the `android/` module in Android Studio and connecting to `http://10.0.2.2/AgroLedger/api/v1` (emulator) or your PC's LAN IP.
+### Separate Android Companion API
+The standalone Android project is maintained separately and connects to the REST endpoints under `http://<host>/AgroLedger/api/v1/` (`auth/login.php`, `sync.php`, `works.php`, `payments.php`, `payment_links.php`, etc.).
 
 ---
 
@@ -87,6 +100,7 @@ php tests\phase4_test.php
 php tests\phase5_test.php
 php tests\phase6_test.php
 php tests\phase7_test.php
+php tests\phase8_test.php
 ```
 
 ---
