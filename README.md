@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/img/logo-wordmark.svg" alt="AgroLedger Logo" height="58">
+</p>
+
 # AgroLedger
 
 **Smart Agriculture & Machinery Business Management** — Multi-Business SaaS Web Application (Core PHP + MySQL) with Saharsa Land Measurement System, Trolley/Product/Hourly Work Types, Direct Settle, NPCI UPI Payment Links & QR Codes, and Offline-Ready REST APIs for the separate Android companion app.
