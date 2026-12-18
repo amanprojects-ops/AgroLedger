@@ -37,6 +37,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
     } elseif ($action === 'record_advance') {
         $res = advance_record($pdo, $businessId, $_POST);
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance राशि अलग खाते में दर्ज की गई।' : (string) $res['error']);
+    } elseif ($action === 'delete_advance') {
+        $res = advance_delete($pdo, $businessId, (int) ($_POST['advance_id'] ?? 0));
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance रिकॉर्ड हटाया गया।' : (string) $res['error']);
     } elseif ($action === 'adjust_advance') {
         $res = advance_adjust_against_due(
             $pdo,
@@ -70,6 +73,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
 
 $prefillCustomerId = (int) ($_GET['customer_id'] ?? 0);
 $customers = $pdo !== null ? customer_list_with_hisab($pdo, $businessId) : [];
+$adjustEligibleCustomers = [];
+$advanceOnlyCustomers = [];
+$dueOnlyCustomers = [];
+foreach ($customers as $c) {
+    $advBal = (float) ($c['advance_balance'] ?? 0);
+    $dueBal = (float) ($c['due_amount'] ?? 0);
+    if ($advBal > 0 && $dueBal > 0) {
+        $adjustEligibleCustomers[] = $c;
+    } elseif ($advBal > 0) {
+        $advanceOnlyCustomers[] = $c;
+    } elseif ($dueBal > 0) {
+        $dueOnlyCustomers[] = $c;
+    }
+}
 $payments = $pdo !== null ? payment_list($pdo, $businessId, ['limit' => 50]) : [];
 $advances = $pdo !== null ? advance_list($pdo, $businessId) : [];
 $paymentLinks = $pdo !== null ? payment_link_list($pdo, $businessId, 0, 20) : [];
@@ -178,21 +195,66 @@ require __DIR__ . '/includes/layout_header.php';
         <div class="agro-card p-3 p-md-4 h-100">
             <h2 class="h6 fw-bold mb-1">Adjust Advance to Due</h2>
             <div class="small text-muted mb-3">ग्राहक के उपलब्ध Advance को बकाया (Due) में समायोजित करें।</div>
-            <form method="post" action="payments.php">
+            <form method="post" action="payments.php" id="adjustAdvanceForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="adjust_advance">
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Customer (with Advance &amp; Due) *</label>
-                    <select name="customer_id" class="form-select form-select-sm" required>
-                        <option value="">Select Customer</option>
-                        <?php foreach ($customers as $c): ?>
-                            <?php if ($c['advance_balance'] > 0 && $c['due_amount'] > 0): ?>
-                                <option value="<?= (int) $c['id'] ?>">
-                                    <?= e((string) $c['name']) ?> (Adv: <?= format_inr((float) $c['advance_balance']) ?> / Due: <?= format_inr((float) $c['due_amount']) ?>)
-                                </option>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
+                    <label class="form-label small fw-semibold" for="adjustAdvanceCustomerSelect">
+                        Customer (with Advance &amp; Due) *
+                        <span class="badge bg-primary-subtle text-primary ms-1"><?= count($adjustEligibleCustomers) ?> ready</span>
+                    </label>
+                    <select name="customer_id" id="adjustAdvanceCustomerSelect" class="form-select form-select-sm" required>
+                        <option value="">
+                            <?= empty($adjustEligibleCustomers) ? 'No customer has both Advance & Due yet' : 'Select Customer to Adjust' ?>
+                        </option>
+                        <?php if (!empty($adjustEligibleCustomers)): ?>
+                            <optgroup label="Ready to Adjust (Advance &amp; Due &gt; ₹0)">
+                                <?php foreach ($adjustEligibleCustomers as $c): ?>
+                                    <?php
+                                    $cAdv = (float) $c['advance_balance'];
+                                    $cDue = (float) $c['due_amount'];
+                                    $cMax = round(min($cAdv, $cDue), 2);
+                                    $isSelected = ($prefillCustomerId > 0 && (int) $c['id'] === $prefillCustomerId)
+                                        || ($prefillCustomerId === 0 && count($adjustEligibleCustomers) === 1);
+                                    ?>
+                                    <option value="<?= (int) $c['id'] ?>"
+                                            data-name="<?= e((string) $c['name']) ?>"
+                                            data-adv="<?= e((string) $cAdv) ?>"
+                                            data-due="<?= e((string) $cDue) ?>"
+                                            data-max="<?= e((string) $cMax) ?>"
+                                            <?= $isSelected ? 'selected' : '' ?>>
+                                        <?= e((string) $c['name']) ?> (Adv: <?= format_inr($cAdv) ?> / Due: <?= format_inr($cDue) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                        <?php if (!empty($advanceOnlyCustomers)): ?>
+                            <optgroup label="Advance Available Only (Due ₹0 — Add Work first)">
+                                <?php foreach ($advanceOnlyCustomers as $c): ?>
+                                    <option value="" disabled>
+                                        <?= e((string) $c['name']) ?> (Adv: <?= format_inr((float) $c['advance_balance']) ?> · Due: ₹0)
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                        <?php if (!empty($dueOnlyCustomers)): ?>
+                            <optgroup label="Due Pending Only (No Advance recorded)">
+                                <?php foreach ($dueOnlyCustomers as $c): ?>
+                                    <option value="" disabled>
+                                        <?= e((string) $c['name']) ?> (Due: <?= format_inr((float) $c['due_amount']) ?> · Adv: ₹0)
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
                     </select>
+                    <div id="adjustAdvanceInfo" class="small text-muted mt-1" style="font-size: 0.76rem;">
+                        <?php if (empty($adjustEligibleCustomers)): ?>
+                            Adjust करने के लिए ग्राहक के पास Advance (&gt; ₹0) और Due (&gt; ₹0) दोनों होने चाहिए।
+                            (अभी <?= count($advanceOnlyCustomers) ?> के पास Advance व <?= count($dueOnlyCustomers) ?> पर Due है)
+                        <?php else: ?>
+                            ऊपर से ग्राहक चुनें — अधिकतम adjust राशि अपने-आप भर जाएगी।
+                        <?php endif; ?>
+                    </div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
@@ -201,10 +263,10 @@ require __DIR__ . '/includes/layout_header.php';
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-semibold">Adjust Amount (₹) *</label>
-                        <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm agro-num" required>
+                        <input type="number" step="0.01" min="1" name="amount" id="adjustAdvanceAmountInput" class="form-control form-control-sm agro-num" required>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-outline-primary btn-sm w-100" <?= $pdo === null ? 'disabled' : '' ?>>
+                <button type="submit" id="adjustAdvanceSubmitBtn" class="btn btn-outline-primary btn-sm w-100" <?= $pdo === null || empty($adjustEligibleCustomers) ? 'disabled' : '' ?>>
                     <i class="bi bi-arrow-left-right me-1"></i>Adjust Advance into Due
                 </button>
             </form>
@@ -380,23 +442,43 @@ require __DIR__ . '/includes/layout_header.php';
                         <th>Customer</th>
                         <th class="text-end">Received</th>
                         <th class="text-end">Remaining</th>
+                        <th class="text-end">Action</th>
                     </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($advances)): ?>
-                        <tr><td colspan="4" class="text-center text-muted py-4">कोई Advance रिकॉर्ड नहीं मिला।</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted py-4">कोई Advance रिकॉर्ड नहीं मिला।</td></tr>
                     <?php else: ?>
                         <?php foreach ($advances as $a): ?>
                             <tr>
                                 <td class="text-muted text-nowrap"><?= e((string) $a['advance_date']) ?></td>
                                 <td>
-                                    <div class="fw-semibold"><?= e((string) $a['customer_name']) ?></div>
+                                    <a href="customers.php?view=<?= (int) $a['customer_id'] ?>" class="fw-semibold text-decoration-none text-dark">
+                                        <?= e((string) $a['customer_name']) ?>
+                                    </a>
                                     <?php if (!empty($a['note'])): ?>
                                         <div class="text-muted" style="font-size:0.74rem;"><?= e((string) $a['note']) ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end agro-num"><?= format_inr((float) $a['amount']) ?></td>
                                 <td class="text-end fw-semibold text-primary agro-num"><?= format_inr((float) $a['remaining']) ?></td>
+                                <td class="text-end">
+                                    <?php if ((float) $a['adjusted_amount'] <= 0): ?>
+                                        <form method="post"
+                                              action="payments.php"
+                                              class="d-inline"
+                                              data-swal-title="Delete Advance Entry?"
+                                              data-swal-confirm="क्या आप इस Advance रिकॉर्ड को हटाना चाहते हैं?"
+                                              data-swal-confirm-btn="हाँ, हटाएं">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="delete_advance">
+                                            <input type="hidden" name="advance_id" value="<?= (int) $a['id'] ?>">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete Advance"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="badge bg-info-subtle text-info-emphasis">Adjusted</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -413,29 +495,98 @@ document.addEventListener('DOMContentLoaded', () => {
     const sel = document.getElementById('paymentCustomerSelect');
     const amt = document.getElementById('paymentAmountInput');
     const note = document.getElementById('paymentNoteInput');
-    if (!btn || !sel) return;
 
-    btn.addEventListener('click', () => {
-        const opt = sel.options[sel.selectedIndex];
-        if (!opt || !opt.value) {
-            window.AgroSwal && window.AgroSwal.alert('warning', 'Customer चुनें', 'Payment Link / QR बनाने के लिए पहले Customer चुनें।');
-            return;
-        }
-        const chosenAmt = Number(amt && amt.value) > 0 ? amt.value : (opt.dataset.due || '0');
-        // Delegate to global QR button handler via temporary trigger
-        const temp = document.createElement('button');
-        temp.type = 'button';
-        temp.style.display = 'none';
-        temp.dataset.agroQrBtn = '1';
-        temp.dataset.customerId = opt.value;
-        temp.dataset.customerName = opt.dataset.name || 'Customer';
-        temp.dataset.customerPhone = opt.dataset.phone || '';
-        temp.dataset.amount = chosenAmt;
-        temp.dataset.note = (note && note.value.trim()) ? note.value.trim() : ('Payment - ' + (opt.dataset.name || ''));
-        document.body.appendChild(temp);
-        temp.click();
-        temp.remove();
-    });
+    if (sel && amt) {
+        const syncPayDefault = () => {
+            const opt = sel.options[sel.selectedIndex];
+            const dueVal = opt && opt.value ? Number(opt.dataset.due || 0) : 0;
+            if (dueVal > 0 && (!amt.value || Number(amt.value) <= 0)) {
+                amt.value = dueVal % 1 === 0 ? String(dueVal) : dueVal.toFixed(2);
+            }
+        };
+        sel.addEventListener('change', () => {
+            const opt = sel.options[sel.selectedIndex];
+            const dueVal = opt && opt.value ? Number(opt.dataset.due || 0) : 0;
+            if (dueVal > 0) {
+                amt.value = dueVal % 1 === 0 ? String(dueVal) : dueVal.toFixed(2);
+            }
+        });
+        syncPayDefault();
+    }
+
+    if (btn && sel) {
+        btn.addEventListener('click', () => {
+            const opt = sel.options[sel.selectedIndex];
+            if (!opt || !opt.value) {
+                window.AgroSwal && window.AgroSwal.alert('warning', 'Customer चुनें', 'Payment Link / QR बनाने के लिए पहले Customer चुनें।');
+                return;
+            }
+            const chosenAmt = Number(amt && amt.value) > 0 ? amt.value : (opt.dataset.due || '0');
+            // Delegate to global QR button handler via temporary trigger
+            const temp = document.createElement('button');
+            temp.type = 'button';
+            temp.style.display = 'none';
+            temp.dataset.agroQrBtn = '1';
+            temp.dataset.customerId = opt.value;
+            temp.dataset.customerName = opt.dataset.name || 'Customer';
+            temp.dataset.customerPhone = opt.dataset.phone || '';
+            temp.dataset.amount = chosenAmt;
+            temp.dataset.note = (note && note.value.trim()) ? note.value.trim() : ('Payment - ' + (opt.dataset.name || ''));
+            document.body.appendChild(temp);
+            temp.click();
+            temp.remove();
+        });
+    }
+
+    const adjForm = document.getElementById('adjustAdvanceForm');
+    const adjSel = document.getElementById('adjustAdvanceCustomerSelect');
+    const adjAmt = document.getElementById('adjustAdvanceAmountInput');
+    const adjInfo = document.getElementById('adjustAdvanceInfo');
+    const adjBtn = document.getElementById('adjustAdvanceSubmitBtn');
+
+    if (adjSel && adjAmt) {
+        const updateAdjustState = () => {
+            const opt = adjSel.options[adjSel.selectedIndex];
+            if (!opt || !opt.value) {
+                adjAmt.removeAttribute('max');
+                return;
+            }
+            const adv = Number(opt.dataset.adv || 0);
+            const due = Number(opt.dataset.due || 0);
+            const maxAdj = Math.round(Math.min(adv, due) * 100) / 100;
+            if (maxAdj > 0) {
+                adjAmt.max = String(maxAdj);
+                adjAmt.value = maxAdj % 1 === 0 ? String(maxAdj) : maxAdj.toFixed(2);
+                if (adjInfo) {
+                    adjInfo.innerHTML = 'उपलब्ध Advance: <strong class="text-primary">₹' + adv.toLocaleString('en-IN')
+                        + '</strong> · Due: <strong class="text-danger">₹' + due.toLocaleString('en-IN')
+                        + '</strong> · Max Adjust: <strong class="text-success">₹' + maxAdj.toLocaleString('en-IN') + '</strong>';
+                }
+            }
+            if (adjBtn) {
+                adjBtn.disabled = false;
+            }
+        };
+        adjSel.addEventListener('change', updateAdjustState);
+        updateAdjustState();
+    }
+
+    if (adjForm && adjSel && adjAmt) {
+        adjForm.addEventListener('submit', (event) => {
+            const opt = adjSel.options[adjSel.selectedIndex];
+            if (!opt || !opt.value) {
+                event.preventDefault();
+                window.AgroSwal && window.AgroSwal.alert('warning', 'Eligible Customer चुनें', 'Adjust करने के लिए ऐसा ग्राहक चुनें जिसके खाते में Advance और Due दोनों ₹0 से अधिक हों।');
+                return;
+            }
+            const maxAdj = Number(opt.dataset.max || 0);
+            const chosen = Number(adjAmt.value || 0);
+            if (chosen <= 0 || (maxAdj > 0 && chosen > maxAdj)) {
+                event.preventDefault();
+                window.AgroSwal && window.AgroSwal.alert('warning', 'अमान्य राशि', 'कृपया ₹1 से ₹' + maxAdj.toLocaleString('en-IN') + ' के बीच राशि दर्ज करें।');
+            }
+        });
+    }
 });
 </script>
 
