@@ -60,6 +60,24 @@ if ($pdo !== null) {
     }
 }
 
+// Filter agriculture land rates for the Saharsa Land & Rate Calculator
+$landRates = array_values(array_filter(
+    $rateMaster,
+    static fn(array $r): bool => ($r['category'] ?? 'land') === 'land'
+));
+if (empty($landRates)) {
+    $landRates = default_rate_master();
+}
+$calcSelectedRateId = (int) ($landRates[0]['id'] ?? 0);
+$calcInitialRate = (float) ($landRates[0]['rate_per_katha'] ?? 100.0);
+foreach ($landRates as $lr) {
+    if (stripos((string) ($lr['work_type'] ?? ''), 'samar') !== false) {
+        $calcSelectedRateId = (int) $lr['id'];
+        $calcInitialRate = (float) $lr['rate_per_katha'];
+        break;
+    }
+}
+
 require __DIR__ . '/includes/layout_header.php';
 ?>
 
@@ -173,8 +191,8 @@ require __DIR__ . '/includes/layout_header.php';
                 <div class="col-8">
                     <label for="calcWorkRate" class="form-label small fw-medium mb-1">Machine &amp; Work Type</label>
                     <select id="calcWorkRate" class="form-select form-select-sm">
-                        <?php foreach ($rateMaster as $rate): ?>
-                            <option value="<?= (int) $rate['id'] ?>" data-rate="<?= e((string) $rate['rate_per_katha']) ?>" <?= $rate['id'] === 2 ? 'selected' : '' ?>>
+                        <?php foreach ($landRates as $rate): ?>
+                            <option value="<?= (int) $rate['id'] ?>" data-rate="<?= e((string) $rate['rate_per_katha']) ?>" <?= (int) $rate['id'] === $calcSelectedRateId ? 'selected' : '' ?>>
                                 <?= e($rate['machine']) ?> — <?= e($rate['work_type']) ?> (₹<?= e((string) $rate['rate_per_katha']) ?>/कट्ठा)
                             </option>
                         <?php endforeach; ?>
@@ -182,7 +200,7 @@ require __DIR__ . '/includes/layout_header.php';
                 </div>
                 <div class="col-4">
                     <label for="calcCustomRate" class="form-label small fw-medium mb-1">Rate (₹/कट्ठा)</label>
-                    <input type="number" step="5" min="0" value="100" id="calcCustomRate" class="form-control form-control-sm agro-num">
+                    <input type="number" step="5" min="0" value="<?= e((string) $calcInitialRate) ?>" id="calcCustomRate" class="form-control form-control-sm agro-num">
                 </div>
             </div>
 
@@ -278,7 +296,7 @@ require __DIR__ . '/includes/layout_header.php';
                             <div class="text-muted"><?= e($rate['work_type']) ?></div>
                         </div>
                         <span class="badge bg-success-subtle text-success border border-success-subtle fs-6 agro-num">
-                            <?= format_inr((float) $rate['rate_per_katha']) ?>/कट्ठा
+                            <?= format_inr((float) $rate['rate_per_katha']) ?>/<?= e((string) ($rate['unit_label'] ?? 'कट्ठा')) ?>
                         </span>
                     </div>
                 <?php endforeach; ?>
