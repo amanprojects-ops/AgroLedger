@@ -107,4 +107,14 @@ assert_p4(count($dueList) === 1 && $dueList[0]['due_amount'] === 100.0, 'Due Lis
 $series = dashboard_7day_series($pdo, $b1, '2026-12-05');
 assert_p4(count($series['labels']) === 7 && $series['income'][6] === 1000.0 && $series['expense'][6] === 1250.0, '7-day series reflects ₹1000 income and ₹1250 expense');
 
+// 5. Advance delete safety guard
+$advDelBlocked = advance_delete($pdo, $b1, (int) $adv['id']);
+assert_p4(!$advDelBlocked['ok'], 'Adjusted advance cannot be deleted directly');
+$adv2 = advance_record($pdo, $b1, ['customer_id' => $cid, 'advance_date' => '2026-12-06', 'amount' => 250, 'note' => 'Mistyped']);
+assert_p4($adv2['ok'], 'Second unadjusted advance recorded');
+$advDelCross = advance_delete($pdo, $b2, (int) $adv2['id']);
+assert_p4(!$advDelCross['ok'], 'Cross-tenant advance deletion blocked');
+$advDelOk = advance_delete($pdo, $b1, (int) $adv2['id']);
+assert_p4($advDelOk['ok'] && customer_find($pdo, $b1, $cid)['advance_balance'] === 100.0, 'Unadjusted advance deletes cleanly leaving ₹100 balance');
+
 echo 'All AgroLedger Phase 4 accounting tests passed.' . PHP_EOL;
