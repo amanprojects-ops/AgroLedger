@@ -14,6 +14,29 @@ function e(string $value): string
 }
 
 /**
+ * Detect whether the current HTTP request arrived over HTTPS (including TLS reverse proxies / Cloudflare).
+ */
+function agro_is_https(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443) {
+        return true;
+    }
+    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+        return true;
+    }
+    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on') {
+        return true;
+    }
+    if (!empty($_SERVER['HTTP_CF_VISITOR']) && str_contains((string) $_SERVER['HTTP_CF_VISITOR'], '"https"')) {
+        return true;
+    }
+    return false;
+}
+
+/**
  * Build a cache-busted asset URL using both app version and file modification timestamp.
  */
 function agro_asset_url(string $relativePath, string $prefix = ''): string
