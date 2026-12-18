@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_installer.php';
+require_once dirname(__DIR__) . '/helpers.php';
 require_once dirname(__DIR__) . '/security.php';
 require_once __DIR__ . '/customer_service.php';
 require_once __DIR__ . '/settings_service.php';
@@ -70,10 +71,9 @@ function payment_link_resolve_base_url(string $configuredBaseUrl = ''): string
         return rtrim($custom, '/');
     }
 
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
-    $scheme = $https ? 'https' : 'http';
+    $rawHost = (string) (!empty($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? 'localhost'));
+    $host = trim(explode(',', $rawHost)[0]) ?: 'localhost';
+    $scheme = agro_is_https() ? 'https' : 'http';
 
     $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '/AgroLedger/index.php'));
     $dir = str_replace('\\', '/', dirname($script));
