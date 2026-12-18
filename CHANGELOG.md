@@ -1,8 +1,59 @@
 # AgroLedger Changelog
 
+## [v0.9.0] - 2026-12-18 (New Feature)
+- Custom vector logo, multi-size favicon, README previews and separate web repo
+
+### Changes since v0.8.1
+- feat: add favicon.ico (b309c81)
+- feat: add assets/img/logo.svg (809b482)
+- feat: add assets/img/logo-wordmark.svg (6680653)
+- feat: add assets/img/logo-256.png (b914eed)
+- feat: add assets/img/favicon.svg (c2497b9)
+- feat: add assets/img/favicon-32.png (0f7fa7a)
+- feat: add assets/img/apple-touch-icon.png (81efd0a)
+- feat: update register.php (a6eaa89)
+- feat: update pay.php (64b084e)
+- feat: update login.php (5c98781)
+- feat: update install/index.php (87313b0)
+- feat(core): update includes/sidebar.php (132ddf5)
+- feat(core): update includes/layout_header.php (f325cf5)
+- feat(core): update includes/helpers.php (4e4a33d)
+- style(ui): update assets/css/app.css (23da4b3)
+- docs: update README.md (d0c1221)
+- docs: update ISSUES.md (69e4563)
+- feat: add Demo_Previews/Demo Preview Dashboard.jpg (a3ca525)
+- feat: add Demo_Previews/demo_login_screen.jpg (6be332f)
+- feat: add Demo_Previews/Production_Mode_login_screen.jpg (c3ff948)
+- feat: add Demo_Previews/Production_Mode_Dashboard.jpg (8112b63)
+- feat: remove android/settings.gradle.kts (a2129e3)
+- chore(scripts): remove android/gradlew.bat (14bb82d)
+- feat: remove android/gradlew (6348409)
+- feat: remove android/gradle/wrapper/gradle-wrapper.properties (d265cc0)
+- feat: remove android/gradle/wrapper/gradle-wrapper.jar (60f103b)
+- feat: remove android/gradle.properties (27aa36b)
+- feat: remove android/build.gradle.kts (bfd604c)
+- feat: remove android/app/src/test/java/com/agroledger/app/SaharsaCalculatorTest.kt (2c40282)
+- feat: remove android/app/src/main/java/com/agroledger/app/util/SaharsaCalculator.kt (d4f40c2)
+- feat: remove android/app/src/main/java/com/agroledger/app/ui/theme/AgroTheme.kt (a2f9410)
+- feat: remove android/app/src/main/java/com/agroledger/app/ui/screens/LoginScreen.kt (8cd9dc8)
+- feat: remove android/app/src/main/java/com/agroledger/app/ui/screens/DashboardScreen.kt (a43627d)
+- feat: remove android/app/src/main/java/com/agroledger/app/model/AgroModels.kt (3ab32e7)
+- feat: remove android/app/src/main/java/com/agroledger/app/data/SessionStore.kt (ced319e)
+- feat: remove android/app/src/main/java/com/agroledger/app/data/OfflineSyncStore.kt (1aca90e)
+- feat: remove android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt (739ef4e)
+- feat: remove android/app/src/main/java/com/agroledger/app/MainActivity.kt (2cab5c0)
+- feat: remove android/app/src/main/AndroidManifest.xml (c29db1c)
+- feat: remove android/app/proguard-rules.pro (77efaa3)
+- feat: remove android/app/build.gradle.kts (d096ca6)
+- docs: remove android/README.md (9001526)
+- docs: update README.md (1ed403d)
+- docs: update ISSUES.md (a02ac1d)
+- chore(security): update .htaccess (b2c2f0d)
+- chore(git): update .gitignore (efb88ee)
+- ci: update .github/workflows/release.yml (d1e5b8f)
+
 ## [v0.8.1] - 2026-12-08 (Bug Fix / Issue Resolution)
 - Bug Fix / Issue Resolution
-
 ### Changes since v0.8.0
 - feat: update register.php (488bfc4)
 - feat: update payments.php (6b19c21)
@@ -54,7 +105,6 @@
 - feat: update android/app/src/main/java/com/agroledger/app/model/AgroModels.kt (e382152)
 - feat: update android/app/src/main/java/com/agroledger/app/data/AgroApiClient.kt (2c8ed7a)
 - docs: update ISSUES.md (eb6ad76)
-
 ## [v0.8.0] - 2026-12-05 (New Feature)
 - Full Android REST API integration, server presets, and 5-tab Compose UI
 ### Changes since v0.7.1
