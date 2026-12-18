@@ -174,3 +174,229 @@ function customer_delete(PDO $pdo, int $businessId, int $customerId): array
     $del->execute([$businessId, $customerId]);
     return ['ok' => true, 'error' => null, 'archived' => false];
 }
+
+/**
+ * Generate a UTF-8 BOM sample CSV template or export existing active customers as CSV.
+ *
+ * @param array<int, array<string, mixed>> $customers
+ */
+function customer_build_csv(array $customers = []): string
+{
+    $out = fopen('php://temp', 'r+');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, ['Name', 'Phone', 'Village', 'Notes']);
+
+    if (empty($customers)) {
+        fputcsv($out, ['Ramesh Yadav', '9800001122', 'Saharsa', 'Regular tractor work']);
+        fputcsv($out, ['Suresh Mandal', '9800003344', 'Kahra', 'Trolley & rotavator']);
+    } else {
+        foreach ($customers as $c) {
+            fputcsv($out, [
+                (string) ($c['name'] ?? ''),
+                (string) ($c['phone'] ?? ''),
+                (string) ($c['village'] ?? ''),
+                (string) ($c['notes'] ?? ''),
+            ]);
+        }
+    }
+
+    rewind($out);
+    $csv = (string) stream_get_contents($out);
+    fclose($out);
+    return $csv;
+}
+
+/**
+ * Map a CSV header row to column indices for name, phone, village, notes.
+ *
+ * @param array<int, string> $row
+ * @return array{has_header:bool,name:int,phone:int,village:int,notes:int}
+ */
+function _customer_detect_csv_columns(array $row): array
+{
+    $normalized = array_map(
+        static fn(string $cell): string => strtolower(trim((string) preg_replace('/[^a-zA-Z0-9_\p{Devanagari}]+/u', '', $cell))),
+        $row
+    );
+
+    $aliases = [
+        'name' => ['name', 'customername', 'customer', 'fullname', 'नाम', 'ग्राहक'],
+        'phone' => ['phone', 'mobile', 'mobileno', 'phonenumber', 'contact', 'मोबाइल', 'फोन'],
+        'village' => ['village', 'address', 'city', 'gaav', 'गाँव', 'पता'],
+        'notes' => ['notes', 'note', 'remark', 'remarks', 'विवरण'],
+    ];
+
+    $found = ['name' => -1, 'phone' => -1, 'village' => -1, 'notes' => -1];
+    foreach ($normalized as $idx => $col) {
+        foreach ($aliases as $field => $keys) {
+            if ($found[$field] === -1 && in_array($col, $keys, true)) {
+                $found[$field] = $idx;
+            }
+        }
+    }
+
+    $hasHeader = ($found['name'] !== -1 || $found['phone'] !== -1);
+    if (!$hasHeader) {
+        return ['has_header' => false, 'name' => 0, 'phone' => 1, 'village' => 2, 'notes' => 3];
+    }
+
+    return [
+        'has_header' => true,
+        'name' => $found['name'] !== -1 ? $found['name'] : 0,
+        'phone' => $found['phone'] !== -1 ? $found['phone'] : 1,
+        'village' => $found['village'] !== -1 ? $found['village'] : 2,
+        'notes' => $found['notes'] !== -1 ? $found['notes'] : 3,
+    ];
+}
+
+/**
+ * Import customers in bulk from CSV text with deduplication and optional update of matched customers.
+ *
+ * @param array{update_existing?:bool} $options
+ * @return array{ok:bool,error:?string,imported:int,updated:int,skipped:int,invalid:int,total_rows:int}
+ */
+function customer_import_csv(PDO $pdo, int $businessId, string $csvContent, array $options = []): array
+{
+    $updateExisting = !empty($options['update_existing']);
+    if (str_starts_with($csvContent, "\xEF\xBB\xBF")) {
+        $csvContent = substr($csvContent, 3);
+    }
+
+    if (trim($csvContent) === '') {
+        return ['ok' => false, 'error' => 'CSV फ़ाइल खाली है।', 'imported' => 0, 'updated' => 0, 'skipped' => 0, 'invalid' => 0, 'total_rows' => 0];
+    }
+    if (strlen($csvContent) > 5242880) {
+        return ['ok' => false, 'error' => 'CSV फ़ाइल 5 MB से बड़ी नहीं हो सकती।', 'imported' => 0, 'updated' => 0, 'skipped' => 0, 'invalid' => 0, 'total_rows' => 0];
+    }
+
+    $stream = fopen('php://temp', 'r+');
+    fwrite($stream, $csvContent);
+    rewind($stream);
+
+    $rows = [];
+    while (($row = fgetcsv($stream)) !== false) {
+        $allEmpty = true;
+        foreach ($row as $cell) {
+            if (trim((string) $cell) !== '') {
+                $allEmpty = false;
+                break;
+            }
+        }
+        if (!$allEmpty) {
+            $rows[] = array_map(static fn(mixed $v): string => trim((string) $v), $row);
+        }
+    }
+    fclose($stream);
+
+    if (empty($rows)) {
+        return ['ok' => false, 'error' => 'CSV फ़ाइल में कोई डेटा पंक्ति नहीं मिली।', 'imported' => 0, 'updated' => 0, 'skipped' => 0, 'invalid' => 0, 'total_rows' => 0];
+    }
+
+    $colMap = _customer_detect_csv_columns($rows[0]);
+    if ($colMap['has_header']) {
+        array_shift($rows);
+    }
+
+    if (empty($rows)) {
+        return ['ok' => false, 'error' => 'CSV header के नीचे कोई ग्राहक डेटा नहीं मिला।', 'imported' => 0, 'updated' => 0, 'skipped' => 0, 'invalid' => 0, 'total_rows' => 0];
+    }
+
+    $existingStmt = $pdo->prepare('SELECT id, name, phone, village, notes FROM customers WHERE business_id = ? AND is_active = 1');
+    $existingStmt->execute([$businessId]);
+    $byPhone = [];
+    $byNameVillage = [];
+    foreach ($existingStmt->fetchAll() as $existing) {
+        $ePhone = sanitize_phone((string) ($existing['phone'] ?? ''));
+        $eId = (int) $existing['id'];
+        if ($ePhone !== '') {
+            $byPhone[$ePhone] = $eId;
+        }
+        $nvKey = mb_strtolower(trim((string) $existing['name'])) . '|' . mb_strtolower(trim((string) ($existing['village'] ?? '')));
+        $byNameVillage[$nvKey] = $eId;
+    }
+
+    $imported = 0;
+    $updated = 0;
+    $skipped = 0;
+    $invalid = 0;
+
+    try {
+        $pdo->beginTransaction();
+
+        foreach ($rows as $r) {
+            $name = trim((string) ($r[$colMap['name']] ?? ''));
+            $phone = sanitize_phone((string) ($r[$colMap['phone']] ?? ''));
+            $village = trim((string) ($r[$colMap['village']] ?? ''));
+            $notes = trim((string) ($r[$colMap['notes']] ?? ''));
+
+            if ($name === '') {
+                $invalid++;
+                continue;
+            }
+
+            $nvKey = mb_strtolower($name) . '|' . mb_strtolower($village);
+            $matchedId = null;
+            if ($phone !== '' && isset($byPhone[$phone])) {
+                $matchedId = $byPhone[$phone];
+            } elseif ($phone === '' && isset($byNameVillage[$nvKey])) {
+                $matchedId = $byNameVillage[$nvKey];
+            }
+
+            if ($matchedId !== null) {
+                if ($updateExisting) {
+                    customer_update($pdo, $businessId, $matchedId, [
+                        'name' => $name,
+                        'phone' => $phone,
+                        'village' => $village,
+                        'notes' => $notes,
+                    ]);
+                    $updated++;
+                } else {
+                    $skipped++;
+                }
+                continue;
+            }
+
+            $created = customer_create($pdo, $businessId, [
+                'name' => $name,
+                'phone' => $phone,
+                'village' => $village,
+                'notes' => $notes,
+            ]);
+            if ($created['ok'] && !empty($created['id'])) {
+                $newId = (int) $created['id'];
+                if ($phone !== '') {
+                    $byPhone[$phone] = $newId;
+                }
+                $byNameVillage[$nvKey] = $newId;
+                $imported++;
+            } else {
+                $invalid++;
+            }
+        }
+
+        $pdo->commit();
+        return [
+            'ok' => true,
+            'error' => null,
+            'imported' => $imported,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'invalid' => $invalid,
+            'total_rows' => count($rows),
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return [
+            'ok' => false,
+            'error' => 'CSV import failed: ' . $e->getMessage(),
+            'imported' => 0,
+            'updated' => 0,
+            'skipped' => 0,
+            'invalid' => 0,
+            'total_rows' => count($rows),
+        ];
+    }
+}
