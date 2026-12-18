@@ -11,9 +11,7 @@ $business = current_business();
 $renderSidebarContent = static function () use ($navItems, $activePage, $business): void {
     ?>
     <div class="agro-brand">
-        <div class="agro-brand-icon">
-            <i class="bi bi-leaf-fill"></i>
-        </div>
+        <?= agro_logo_img() ?>
         <div>
             <div class="fw-bold text-dark lh-sm"><?= e(AGRO_APP_NAME) ?></div>
             <div class="agro-brand-sub">SaaS Tractor Ledger</div>
@@ -59,7 +57,10 @@ $renderSidebarContent = static function () use ($navItems, $activePage, $busines
 
 <div class="offcanvas offcanvas-start agro-offcanvas" tabindex="-1" id="agroMobileSidebar" aria-labelledby="agroMobileSidebarLabel">
     <div class="offcanvas-header border-bottom">
-        <h5 class="offcanvas-title fw-bold" id="agroMobileSidebarLabel"><?= e(AGRO_APP_NAME) ?></h5>
+        <div class="d-flex align-items-center gap-2">
+            <?= agro_logo_img('', 'agro-brand-logo', 32) ?>
+            <h5 class="offcanvas-title fw-bold mb-0" id="agroMobileSidebarLabel"><?= e(AGRO_APP_NAME) ?></h5>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
     <div class="offcanvas-body d-flex flex-column">
