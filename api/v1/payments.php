@@ -81,7 +81,10 @@ if ($method === 'POST') {
 
 if ($method === 'DELETE') {
     $id = (int) ($input['id'] ?? ($_GET['id'] ?? 0));
-    $res = payment_delete($pdo, $businessId, $id);
+    $delType = (string) ($input['type'] ?? ($_GET['type'] ?? 'payment'));
+    $res = $delType === 'advance'
+        ? advance_delete($pdo, $businessId, $id)
+        : payment_delete($pdo, $businessId, $id);
     if (!$res['ok']) {
         json_response(['status' => 'error', 'message' => $res['error']], 422);
     }
