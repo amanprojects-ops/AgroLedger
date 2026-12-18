@@ -301,3 +301,21 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Updated `agro_install_database()` to try connecting directly to the target `dbname` first (for shared hosting without global `CREATE DATABASE` permissions) and fall back to creating the custom database automatically when absent, using `agro_sanitize_db_name()`.
 3. Updated `install/index.php` to preserve DB inputs on error, verify schema presence before Step 5 registration, allow editing & persisting Step 4 measurement units, and updated `database/install.php` to accept `--db=<name>`.
 4. Added `tests/installer_test.php` and verified dynamic installation into multiple custom MySQL databases.
+
+---
+
+## [ISSUE-014] Full Backup Export, JSON Backup Upload/Import & Customer CSV Import
+- **Status:** `RESOLVED`
+- **Module:** Services (`includes/services/settings_service.php`, `includes/services/customer_service.php`), UI (`settings.php`), REST API (`api/v1/settings.php`)
+- **Severity:** High (Data Portability, Recovery & Bulk Onboarding)
+
+### Problem Statement
+1. Users could only create, download, restore, or delete existing snapshots on disk (`storage/backups/biz_X/`) — there was no way to upload/import an external `.json` backup file, no 1-click immediate **Export & Download**, and no schema-column filtering on restore.
+2. Restoring a backup exported from one AgroLedger workspace (`business_id`) into a freshly installed workspace failed due to `business_id` mismatch and primary/foreign key collisions.
+3. No bulk Customer CSV Import/Sample template existed for onboarding client lists quickly.
+
+### Resolution
+1. Refactored `includes/services/settings_service.php` with `settings_inspect_backup_payload()`, `settings_export_backup_json()`, `settings_table_columns()` (schema-safe restore filtering), `_settings_execute_restore_payload()`, `_settings_insert_remapped_tables()` (full DAG FK remapping when importing across workspaces), and `settings_import_backup_json()` (`save_only` & `restore` modes).
+2. Added `customer_build_csv()` and `customer_import_csv()` (UTF-8 BOM, English/Hindi CSV headers, phone deduplication, optional `update_existing`) in `includes/services/customer_service.php`.
+3. Enhanced `settings.php` (`Backup, Restore & JSON Import` + `Customer List Export & CSV Import` with client-side JSON file preview and SweetAlert2 confirmations) and extended `api/v1/settings.php` with `restore_backup`, `delete_backup`, `import_backup`, `import_customers_csv`, `?download=`, `?export=backup`, and `?export=customers_csv`.
+4. Added `tests/backup_import_test.php` verifying export, SHA-256 tamper protection, cross-version columns, cross-tenant remap, and CSV import/export.
