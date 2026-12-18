@@ -319,3 +319,23 @@ This document tracks all architectural, functional, and UI/UX issues identified 
 2. Added `customer_build_csv()` and `customer_import_csv()` (UTF-8 BOM, English/Hindi CSV headers, phone deduplication, optional `update_existing`) in `includes/services/customer_service.php`.
 3. Enhanced `settings.php` (`Backup, Restore & JSON Import` + `Customer List Export & CSV Import` with client-side JSON file preview and SweetAlert2 confirmations) and extended `api/v1/settings.php` with `restore_backup`, `delete_backup`, `import_backup`, `import_customers_csv`, `?download=`, `?export=backup`, and `?export=customers_csv`.
 4. Added `tests/backup_import_test.php` verifying export, SHA-256 tamper protection, cross-version columns, cross-tenant remap, and CSV import/export.
+
+---
+
+## [ISSUE-015] Payments Adjust-Advance Customer List, SweetAlert2 Import Guards, Proxy HTTPS & Dashboard Rate Filters
+- **Status:** `RESOLVED`
+- **Module:** UI (`payments.php`, `index.php`, `work.php`, `settings.php`), JS (`assets/js/app.js`), Services (`includes/services/payment_service.php`, `includes/services/payment_link_service.php`, `includes/helpers.php`, `config/database.php`, `includes/db_installer.php`), API (`api/v1/payments.php`)
+- **Severity:** High (Payments Usability, Production Proxy Compatibility & UI Bug Fixes)
+
+### Root Cause
+1. On `payments.php`, **Adjust Advance to Due → Customer (with Advance & Due)** only output options when `advance_balance > 0 && due_amount > 0`, leaving an empty dropdown without explanation when customers had Advance only or Due only, and lacked auto-fill of `min(Advance, Due)`, prefill support, and Advance Ledger deletion.
+2. `settings.php` called `AgroSwal.error()` (missing in `assets/js/app.js`) and `AgroSwal.confirm(msg, opts)` (signature mismatch against `AgroSwal.confirm(opts)` returning `{ isConfirmed }`), which would trigger form submission even on Cancel.
+3. `payment_link_resolve_base_url()` in `includes/services/payment_link_service.php` did not inspect TLS reverse-proxy headers (`HTTP_X_FORWARDED_PROTO`, `HTTP_CF_VISITOR`), causing hosted HTTPS sites to generate `http://` payment links.
+4. `index.php` mixed non-land rates (Trolley/Product/Hourly) into **Saharsa Land & Rate Calculator** with hardcoded `id === 2` and `/कट्ठा` labels; `work.php` dropped custom non-land units during edit; `assets/js/app.js` used UTC date instead of local date in `Direct Settle`; and `config/database.php` could fail the whole PDO connection if `agro_ensure_schema_upgrades()` threw on restricted shared-hosting privileges.
+
+### Resolution
+1. Partitioned `payments.php` **Adjust Advance to Due** dropdown into `Ready to Adjust (Advance & Due > ₹0)`, `Advance Available Only`, and `Due Pending Only` optgroups with status badge, explanation hint, `min(Advance, Due)` auto-fill, SweetAlert2 validation, plus `advance_delete()` across `payment_service.php`, `payments.php`, and `api/v1/payments.php`.
+2. Added `AgroSwal.error()` and local-timezone `localIsoDate()` in `assets/js/app.js`, and fixed `settings.php` SweetAlert2 confirmation checks (`res && res.isConfirmed`).
+3. Added `agro_is_https()` in `includes/helpers.php` and proxy-safe HTTPS detection in `payment_link_service.php`.
+4. Fixed `index.php` Land Calculator (`$landRates` filter + dynamic default rate + `unit_label`), `work.php` custom edit unit preservation, `config/database.php` try/catch upgrade guard, and `includes/db_installer.php` per-connection cache guard.
+5. Extended `tests/phase4_test.php` and `tests/phase8_test.php` and verified all 10 suites + live MySQL/HTTP checks.
