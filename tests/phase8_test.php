@@ -202,4 +202,14 @@ settings_delete_backup($b1, (string) $bk['filename'], $tmpDir);
 @rmdir($tmpDir . DIRECTORY_SEPARATOR . 'biz_' . $b1);
 @rmdir($tmpDir);
 
+// 7. Reverse-proxy HTTPS detection for shareable payment_links URLs
+$origServer = $_SERVER;
+$_SERVER['HTTPS'] = '';
+$_SERVER['SERVER_PORT'] = 80;
+$_SERVER['HTTP_HOST'] = 'agroledger.amanprojects.com';
+$_SERVER['SCRIPT_NAME'] = '/payments.php';
+$_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+assert_p8(agro_is_https() === true && str_starts_with(payment_link_resolve_base_url(), 'https://agroledger.amanprojects.com'), 'Reverse proxy HTTPS detection generates https:// payment URLs');
+$_SERVER = $origServer;
+
 echo 'All AgroLedger Phase 8 tests passed.' . PHP_EOL;
