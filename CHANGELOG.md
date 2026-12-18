@@ -1,8 +1,42 @@
 # AgroLedger Changelog
 
+## [v0.9.1] - 2026-12-18 (Bug Fix / Issue Resolution)
+- Bug Fix / Issue Resolution
+
+### Changes since v0.9.0
+- feat: update work.php (d6a5e3f)
+- test: update tests/phase8_test.php (5e0a088)
+- test: update tests/phase4_test.php (7838d0a)
+- feat: update settings.php (3019808)
+- feat: update payments.php (8e3de28)
+- feat: update index.php (57582a5)
+- feat(core): update includes/services/payment_service.php (7fd595b)
+- feat(core): update includes/services/payment_link_service.php (511121b)
+- feat(core): update includes/helpers.php (2f51459)
+- feat(core): update includes/db_installer.php (800e1ee)
+- chore(config): update config/database.php (cab24c3)
+- feat(ui): update assets/js/app.js (7320f6c)
+- feat(api): update api/v1/payments.php (5374056)
+- docs: update ISSUES.md (aa0db6e)
+- test: [Backup inport issue fix & upgrade feature] add tests/backup_import_test.php (c348ea2)
+- feat: [Backup inport issue fix & upgrade feature] add storage/backups/biz_1/agroledger_biz1_20261218_165002.json (d6eba2b)
+- feat: [Backup inport issue fix & upgrade feature] update settings.php (ac66ca1)
+- feat(core): [Backup inport issue fix & upgrade feature] update includes/services/settings_service.php (f30ef32)
+- feat(core): [Backup inport issue fix & upgrade feature] update includes/services/customer_service.php (1db5dd3)
+- feat(core): [Backup inport issue fix & upgrade feature] update includes/auth.php (c2ca2fd)
+- feat(api): [Backup inport issue fix & upgrade feature] update api/v1/settings.php (d6acccf)
+- docs: [Backup inport issue fix & upgrade feature] update README.md (3ab0421)
+- docs: [Backup inport issue fix & upgrade feature] update ISSUES.md (36be9ed)
+- chore(security): [Backup inport issue fix & upgrade feature] update .htaccess (0e238bf)
+- test: add tests/installer_test.php (88163e2)
+- feat: update install/index.php (3a245dd)
+- feat(core): update includes/db_installer.php (4528e92)
+- feat(db): update database/install.php (72c50b0)
+- docs: update README.md (8e02652)
+- docs: update ISSUES.md (00f4cc9)
+
 ## [v0.9.0] - 2026-12-18 (New Feature)
 - Custom vector logo, multi-size favicon, README previews and separate web repo
-
 ### Changes since v0.8.1
 - feat: add favicon.ico (b309c81)
 - feat: add assets/img/logo.svg (809b482)
@@ -51,7 +85,6 @@
 - chore(security): update .htaccess (b2c2f0d)
 - chore(git): update .gitignore (efb88ee)
 - ci: update .github/workflows/release.yml (d1e5b8f)
-
 ## [v0.8.1] - 2026-12-08 (Bug Fix / Issue Resolution)
 - Bug Fix / Issue Resolution
 ### Changes since v0.8.0
