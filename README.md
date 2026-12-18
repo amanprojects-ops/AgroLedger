@@ -40,8 +40,8 @@
 - **Reports & Exports (`reports.php`):**
   - Daily Report, Monthly Report, Income vs Expense, Customer Due Report, and Work Type Report.
   - One-click **Export Excel (UTF-8 CSV)** and **Print / Save PDF**.
-- **Settings, Security & Backup/Restore (`settings.php`):**
-  - Business profile, measurement preferences, bcrypt password change, CSRF protection, and tenant-isolated JSON backup snapshots with SHA-256 checksums and point-and-click restore.
+- **Settings, Security, Backup/Restore & Data Import (`settings.php`):**
+  - Business profile, measurement preferences, UPI Link/QR config, bcrypt password change, CSRF protection, one-click JSON Backup Export & Download, Upload/Import `.json` backups (with SHA-256 checksum & optional cross-workspace ID remapping), snapshot inventory with record summary & point-and-click restore, plus bulk Customer CSV Export/Sample/Import.
 - **REST APIs for Separate Android Companion (`api/v1/`):**
   - Bearer-authenticated REST APIs (`api/v1/auth/*`, `dashboard.php`, `customers.php`, `rates.php`, `works.php`, `expenses.php`, `payments.php`, `payment_links.php`, `reports.php`, `settings.php`, `sync.php`) ready for the standalone Android app build.
 
@@ -106,6 +106,7 @@ php tests\phase6_test.php
 php tests\phase7_test.php
 php tests\phase8_test.php
 php tests\installer_test.php
+php tests\backup_import_test.php
 ```
 
 ---
