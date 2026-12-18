@@ -151,6 +151,13 @@ function agro_ensure_schema_upgrades(PDO $pdo): void
         return;
     }
 
+    static $upgradedConnIds = [];
+    $connId = spl_object_id($pdo);
+    if (isset($upgradedConnIds[$connId])) {
+        return;
+    }
+    $upgradedConnIds[$connId] = true;
+
     if (agro_table_exists($pdo, 'work_types') && !agro_table_has_column($pdo, 'work_types', 'category')) {
         $pdo->exec("ALTER TABLE `work_types` ADD COLUMN `category` VARCHAR(40) NOT NULL DEFAULT 'land' AFTER `machine_name`");
     }
