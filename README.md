@@ -105,6 +105,7 @@ php tests\phase5_test.php
 php tests\phase6_test.php
 php tests\phase7_test.php
 php tests\phase8_test.php
+php tests\installer_test.php
 ```
 
 ---
