@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/helpers.php';
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/db_installer.php';
+require_once dirname(__DIR__) . '/includes/services/settings_service.php';
 
 $lockFile = __DIR__ . '/install.lock';
 if (is_file($lockFile)) {
@@ -56,7 +57,12 @@ $steps = [
 
 $currentStep = max(1, min(6, (int) ($_GET['step'] ?? 1)));
 $error = '';
-$cfg = agro_db_config();
+$cfg = isset($_SESSION['install_db']) && is_array($_SESSION['install_db'])
+    ? array_merge(agro_db_config(), $_SESSION['install_db'])
+    : agro_db_config();
+$unitsCfg = isset($_SESSION['install_units']) && is_array($_SESSION['install_units'])
+    ? $_SESSION['install_units']
+    : ['bigha_to_katha' => '20', 'katha_to_dhur' => '20', 'katha_to_decimal' => '5'];
 
 // Step 2 requirements evaluation
 $requirements = [
@@ -76,10 +82,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $dbCfg = [
             'host' => trim((string) ($_POST['db_host'] ?? '127.0.0.1')),
             'port' => trim((string) ($_POST['db_port'] ?? '3306')),
-            'dbname' => trim((string) ($_POST['db_name'] ?? 'agroledger')),
+            'dbname' => agro_sanitize_db_name((string) ($_POST['db_name'] ?? 'agroledger')),
             'username' => trim((string) ($_POST['db_user'] ?? 'root')),
             'password' => (string) ($_POST['db_pass'] ?? ''),
         ];
+        $cfg = array_merge($cfg, $dbCfg);
         $importSchema = isset($_POST['import_schema']);
         $importSeed = isset($_POST['import_seed']);
 
@@ -93,17 +100,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'MySQL Error: ' . $e->getMessage();
         }
     } elseif ($currentStep === 4) {
-        $_SESSION['install_units'] = [
-            'bigha_to_katha' => trim((string) ($_POST['bigha_to_katha'] ?? '20')),
-            'katha_to_dhur' => trim((string) ($_POST['katha_to_dhur'] ?? '20')),
-            'katha_to_decimal' => trim((string) ($_POST['katha_to_decimal'] ?? '5')),
+        $unitsCfg = [
+            'bigha_to_katha' => (string) max(1, (int) ($_POST['bigha_to_katha'] ?? 20)),
+            'katha_to_dhur' => (string) max(1, (int) ($_POST['katha_to_dhur'] ?? 20)),
+            'katha_to_decimal' => (string) max(1.0, (float) ($_POST['katha_to_decimal'] ?? 5)),
         ];
+        $_SESSION['install_units'] = $unitsCfg;
         header('Location: ?step=5');
         exit;
     } elseif ($currentStep === 5) {
         $pdo = agro_db();
         if ($pdo === null) {
             $error = 'Database connection उपलब्ध नहीं है। Step 3 पर जाकर MySQL setup करें।';
+        } elseif (!agro_table_exists($pdo, 'businesses')) {
+            $error = 'चुने गए database में tables नहीं मिलीं। Step 3 पर जाकर "Create tables from database/schema.sql" चुनें।';
         } else {
             $password = (string) ($_POST['password'] ?? '');
             $confirm = (string) ($_POST['confirm_password'] ?? '');
@@ -119,6 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'password' => $password,
                 ]);
                 if ($res['ok'] && $res['user']) {
+                    $newBizId = (int) $res['user']['business_id'];
+                    settings_save_map($pdo, $newBizId, [
+                        'land_bigha_to_katha' => (string) ($unitsCfg['bigha_to_katha'] ?? '20'),
+                        'land_katha_to_dhur' => (string) ($unitsCfg['katha_to_dhur'] ?? '20'),
+                        'land_katha_to_decimal' => (string) ($unitsCfg['katha_to_decimal'] ?? '5'),
+                    ]);
                     $_SESSION['installed_business_code'] = $res['user']['business_code'];
                     file_put_contents($lockFile, 'Installed at ' . date(DATE_ATOM) . PHP_EOL);
                     header('Location: ?step=6');
@@ -246,7 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
                 <div class="form-check mb-4 small">
                     <input class="form-check-input" type="checkbox" name="import_seed" id="impSeed" checked>
-                    <label class="form-check-label" for="impSeed">Import demo SaaS businesses &amp; Saharsa Rate Master (<code>database/seed.sql</code>)</label>
+                    <label class="form-check-label" for="impSeed">Import demo SaaS businesses &amp; sample rates (uncheck for clean database)</label>
                 </div>
                 <div class="d-flex justify-content-between">
                     <a href="?step=2" class="btn btn-outline-secondary">Back</a>
@@ -261,15 +277,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="row g-3 mb-4">
                     <div class="col-sm-4">
                         <label class="form-label small fw-semibold">1 Bigha = ? Katha</label>
-                        <input type="number" name="bigha_to_katha" class="form-control" value="20" readonly>
+                        <input type="number" min="1" name="bigha_to_katha" class="form-control" value="<?= e((string) ($unitsCfg['bigha_to_katha'] ?? '20')) ?>" required>
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label small fw-semibold">1 Katha = ? Dhur</label>
-                        <input type="number" name="katha_to_dhur" class="form-control" value="20" readonly>
+                        <input type="number" min="1" name="katha_to_dhur" class="form-control" value="<?= e((string) ($unitsCfg['katha_to_dhur'] ?? '20')) ?>" required>
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label small fw-semibold">1 Katha = ? Decimal</label>
-                        <input type="number" name="katha_to_decimal" class="form-control" value="5" readonly>
+                        <input type="number" step="0.5" min="1" name="katha_to_decimal" class="form-control" value="<?= e((string) ($unitsCfg['katha_to_decimal'] ?? '5')) ?>" required>
                     </div>
                 </div>
                 <div class="d-flex justify-content-between">
