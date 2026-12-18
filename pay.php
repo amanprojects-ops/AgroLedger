@@ -29,6 +29,7 @@ $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $l
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?></title>
+    <?= agro_favicon_tags() ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -50,7 +51,7 @@ $pageTitle = $link ? ('Pay ' . format_inr((float) $link['amount']) . ' · ' . $l
             <?php $status = (string) $link['status']; ?>
             <div class="d-flex align-items-center justify-content-between mb-3 pb-3 border-bottom text-start">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="agro-brand-icon"><i class="bi bi-leaf-fill"></i></div>
+                    <?= agro_logo_img('', 'agro-brand-logo', 38) ?>
                     <div>
                         <div class="fw-bold text-dark lh-sm"><?= e((string) $link['business_name']) ?></div>
                         <div class="small text-muted"><?= e((string) ($link['district'] ?? '')) ?></div>
