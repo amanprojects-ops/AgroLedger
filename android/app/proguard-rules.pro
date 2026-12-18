@@ -1,1 +1,0 @@
-# AgroLedger ProGuard rules
