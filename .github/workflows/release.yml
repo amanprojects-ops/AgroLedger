@@ -38,44 +38,12 @@ jobs:
         run: |
           mkdir -p dist
           zip -r "dist/AgroLedger-Web-${GITHUB_REF_NAME}.zip" . \
-            -x ".git/*" ".github/*" "scripts/*" "tests/*" "dist/*" "dist_apk/*" "android/*" "*.bat"
+            -x ".git/*" ".github/*" "scripts/*" "tests/*" "dist/*" "*.bat"
 
       - name: Upload Web Release Asset
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.zip
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  build-android-apk:
-    runs-on: ubuntu-latest
-    if: hashFiles('android/gradlew') != '' && hashFiles('android/gradle/wrapper/gradle-wrapper.jar') != ''
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 11
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '11'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Build Android Unit Tests & Release APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew testReleaseUnitTest assembleRelease --no-daemon --stacktrace
-          mkdir -p ../dist_apk
-          cp app/build/outputs/apk/release/*.apk "../dist_apk/AgroLedger-Android-${GITHUB_REF_NAME}.apk"
-
-      - name: Upload Android APK Asset to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist_apk/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
