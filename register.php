@@ -53,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Register Business · <?= e(AGRO_APP_NAME) ?></title>
+    <?= agro_favicon_tags() ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -64,9 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="agro-login-wrap">
     <div class="agro-login-card p-4 p-md-5" style="max-width: 500px;">
         <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="agro-brand-icon">
-                <i class="bi bi-building-add"></i>
-            </div>
+            <?= agro_logo_img('', 'agro-brand-logo', 42) ?>
             <div>
                 <h1 class="h4 fw-bold mb-0">Register Agro Business</h1>
                 <div class="small text-muted">Auto-seeds Saharsa Units &amp; Work Rates · v<?= e(agro_version()) ?></div>
