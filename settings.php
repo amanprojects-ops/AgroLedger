@@ -626,18 +626,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             const fileName = backupInput.files[0].name;
-            const ok = window.AgroSwal
-                ? await window.AgroSwal.confirm(
-                    'फ़ाइल "' + fileName + '" restore करने पर वर्तमान डेटा इस backup से बदल जाएगा। क्या आप जारी रखना चाहते हैं?',
-                    {
-                        icon: 'warning',
-                        title: 'Upload & Restore Backup?',
-                        confirmText: 'हाँ, Restore करें',
-                        confirmColor: '#0284c7'
-                    }
-                )
-                : false;
-            if (ok) {
+            const confirmRes = window.AgroSwal
+                ? await window.AgroSwal.confirm({
+                    icon: 'warning',
+                    title: 'Upload & Restore Backup?',
+                    text: 'फ़ाइल "' + fileName + '" restore करने पर वर्तमान डेटा इस backup से बदल जाएगा। क्या आप जारी रखना चाहते हैं?',
+                    confirmText: 'हाँ, Restore करें',
+                    confirmColor: '#0284c7'
+                })
+                : { isConfirmed: false };
+            if (confirmRes && confirmRes.isConfirmed) {
                 if (remapSwitch) {
                     remapSwitch.disabled = false;
                 }
@@ -655,18 +653,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 return;
             }
-            const ok = window.AgroSwal
-                ? await window.AgroSwal.confirm(
-                    'चयनित CSV फ़ाइल ("' + csvInput.files[0].name + '") से ग्राहकों की सूची import की जाएगी। जारी रखें?',
-                    {
-                        icon: 'question',
-                        title: 'Import Customers CSV?',
-                        confirmText: 'हाँ, Import करें',
-                        confirmColor: '#198754'
-                    }
-                )
-                : false;
-            if (ok) {
+            const confirmRes = window.AgroSwal
+                ? await window.AgroSwal.confirm({
+                    icon: 'question',
+                    title: 'Import Customers CSV?',
+                    text: 'चयनित CSV फ़ाइल ("' + csvInput.files[0].name + '") से ग्राहकों की सूची import की जाएगी। जारी रखें?',
+                    confirmText: 'हाँ, Import करें',
+                    confirmColor: '#198754'
+                })
+                : { isConfirmed: false };
+            if (confirmRes && confirmRes.isConfirmed) {
                 HTMLFormElement.prototype.submit.call(csvForm);
             }
         });
