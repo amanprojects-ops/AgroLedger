@@ -287,7 +287,13 @@ require __DIR__ . '/includes/layout_header.php';
                         <div class="col-4 col-md-2">
                             <label class="form-label small fw-semibold mb-1">Unit</label>
                             <select name="unit_label" id="workUnitInput" class="form-select form-select-sm">
-                                <?php foreach (['Trip', 'Trolley', 'Bag', 'Quintal', 'Kg', 'Hour', 'Piece', 'Litre', 'Fixed'] as $u): ?>
+                                <?php
+                                $workUnits = ['Trip', 'Trolley', 'Bag', 'Quintal', 'Kg', 'Hour', 'Piece', 'Litre', 'Fixed'];
+                                if ($nonLandUnit !== '' && !in_array($nonLandUnit, $workUnits, true)) {
+                                    $workUnits[] = $nonLandUnit;
+                                }
+                                ?>
+                                <?php foreach ($workUnits as $u): ?>
                                     <option value="<?= e($u) ?>" <?= $nonLandUnit === $u ? 'selected' : '' ?>><?= e($u) ?></option>
                                 <?php endforeach; ?>
                             </select>
