@@ -8,8 +8,7 @@ import com.agroledger.app.model.OfflineOperation
 import java.util.UUID
 
 /**
- * Local SQLite offline mutation queue scoped by business_code so field operators can log
- * customers, work, expenses, payments, advances, and settlements without internet.
+ * Local SQLite offline mutation queue scoped by business_code with defensive migrations.
  */
 class OfflineSyncStore(context: Context) :
     SQLiteOpenHelper(context, "agroledger_offline.db", null, 2) {
@@ -17,7 +16,7 @@ class OfflineSyncStore(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE offline_queue (
+            CREATE TABLE IF NOT EXISTS offline_queue (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 business_code TEXT NOT NULL DEFAULT '',
                 client_ref TEXT NOT NULL,
@@ -30,55 +29,84 @@ class OfflineSyncStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE offline_queue ADD COLUMN business_code TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 2 && !hasColumn(db, "offline_queue", "business_code")) {
+            runCatching {
+                db.execSQL("ALTER TABLE offline_queue ADD COLUMN business_code TEXT NOT NULL DEFAULT ''")
+            }
         }
+    }
+
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        runCatching {
+            db.execSQL("DROP TABLE IF EXISTS offline_queue")
+            onCreate(db)
+        }
+    }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
+        return runCatching {
+            db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx) == column) {
+                        return true
+                    }
+                }
+            }
+            false
+        }.getOrDefault(false)
     }
 
     fun enqueue(businessCode: String, action: String, payloadJson: String, createdAt: String): Long {
-        val values = ContentValues().apply {
-            put("business_code", businessCode.trim().uppercase())
-            put("client_ref", UUID.randomUUID().toString())
-            put("action", action)
-            put("payload_json", payloadJson)
-            put("created_at", createdAt)
-        }
-        return writableDatabase.insert("offline_queue", null, values)
+        return runCatching {
+            val values = ContentValues().apply {
+                put("business_code", businessCode.trim().uppercase())
+                put("client_ref", UUID.randomUUID().toString())
+                put("action", action)
+                put("payload_json", payloadJson)
+                put("created_at", createdAt)
+            }
+            writableDatabase.insert("offline_queue", null, values)
+        }.getOrDefault(-1L)
     }
 
     fun pendingOperations(businessCode: String): List<OfflineOperation> {
-        val list = mutableListOf<OfflineOperation>()
-        val cleanCode = businessCode.trim().uppercase()
-        readableDatabase.rawQuery(
-            "SELECT id, business_code, client_ref, action, payload_json, created_at FROM offline_queue WHERE business_code = ? OR business_code = '' ORDER BY id ASC",
-            arrayOf(cleanCode)
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                list.add(
-                    OfflineOperation(
-                        id = cursor.getLong(0),
-                        businessCode = cursor.getString(1),
-                        clientRef = cursor.getString(2),
-                        action = cursor.getString(3),
-                        payloadJson = cursor.getString(4),
-                        createdAt = cursor.getString(5)
+        return runCatching {
+            val list = mutableListOf<OfflineOperation>()
+            val cleanCode = businessCode.trim().uppercase()
+            readableDatabase.rawQuery(
+                "SELECT id, business_code, client_ref, action, payload_json, created_at FROM offline_queue WHERE business_code = ? OR business_code = '' ORDER BY id ASC",
+                arrayOf(cleanCode)
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    list.add(
+                        OfflineOperation(
+                            id = cursor.getLong(0),
+                            businessCode = cursor.getString(1) ?: "",
+                            clientRef = cursor.getString(2) ?: "",
+                            action = cursor.getString(3) ?: "",
+                            payloadJson = cursor.getString(4) ?: "{}",
+                            createdAt = cursor.getString(5) ?: ""
+                        )
                     )
-                )
+                }
             }
-        }
-        return list
+            list
+        }.getOrDefault(emptyList())
     }
 
     fun clearForBusiness(businessCode: String) {
-        val cleanCode = businessCode.trim().uppercase()
-        writableDatabase.delete(
-            "offline_queue",
-            "business_code = ? OR business_code = ''",
-            arrayOf(cleanCode)
-        )
+        runCatching {
+            val cleanCode = businessCode.trim().uppercase()
+            writableDatabase.delete(
+                "offline_queue",
+                "business_code = ? OR business_code = ''",
+                arrayOf(cleanCode)
+            )
+        }
     }
 
     fun clearAll() {
-        writableDatabase.delete("offline_queue", null, null)
+        runCatching { writableDatabase.delete("offline_queue", null, null) }
     }
 }
