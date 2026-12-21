@@ -79,6 +79,18 @@ if ($method === 'POST') {
     json_response(['status' => 'ok', 'id' => $res['id']], 201);
 }
 
+if ($method === 'PUT' || $method === 'PATCH') {
+    $id = (int) ($input['id'] ?? ($_GET['id'] ?? 0));
+    $updType = (string) ($input['type'] ?? ($_GET['type'] ?? 'payment'));
+    $res = $updType === 'advance'
+        ? advance_update($pdo, $businessId, $id, $input)
+        : payment_update($pdo, $businessId, $id, $input);
+    if (!$res['ok']) {
+        json_response(['status' => 'error', 'message' => $res['error']], 422);
+    }
+    json_response(['status' => 'ok']);
+}
+
 if ($method === 'DELETE') {
     $id = (int) ($input['id'] ?? ($_GET['id'] ?? 0));
     $delType = (string) ($input['type'] ?? ($_GET['type'] ?? 'payment'));
