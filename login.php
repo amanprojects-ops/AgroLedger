@@ -131,6 +131,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <a href="app.php<?= $businessCode !== '' ? ('?code=' . rawurlencode($businessCode)) : '' ?>" class="btn btn-outline-success btn-sm w-100 mt-3">
                 <i class="bi bi-android2 me-1"></i>Download &amp; Install Android App (.apk)
             </a>
+            <div class="mt-3">
+                <a href="admin/login.php" class="text-muted text-decoration-none">
+                    <i class="bi bi-shield-lock me-1"></i>Platform Super Admin
+                </a>
+            </div>
         </div>
     </div>
 </div>
