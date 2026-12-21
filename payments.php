@@ -31,12 +31,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
     if ($action === 'record_payment') {
         $res = payment_record($pdo, $businessId, $_POST);
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'भुगतान (Payment) दर्ज किया गया।' : (string) $res['error']);
+    } elseif ($action === 'update_payment') {
+        $res = payment_update($pdo, $businessId, (int) ($_POST['payment_id'] ?? 0), $_POST);
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'भुगतान रिकॉर्ड अपडेट किया गया।' : (string) $res['error']);
     } elseif ($action === 'delete_payment') {
         $res = payment_delete($pdo, $businessId, (int) ($_POST['payment_id'] ?? 0));
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Payment हटाया गया।' : (string) $res['error']);
     } elseif ($action === 'record_advance') {
         $res = advance_record($pdo, $businessId, $_POST);
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance राशि अलग खाते में दर्ज की गई।' : (string) $res['error']);
+    } elseif ($action === 'update_advance') {
+        $res = advance_update($pdo, $businessId, (int) ($_POST['advance_id'] ?? 0), $_POST);
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance रिकॉर्ड अपडेट किया गया।' : (string) $res['error']);
     } elseif ($action === 'delete_advance') {
         $res = advance_delete($pdo, $businessId, (int) ($_POST['advance_id'] ?? 0));
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Advance रिकॉर्ड हटाया गया।' : (string) $res['error']);
@@ -91,27 +97,48 @@ $payments = $pdo !== null ? payment_list($pdo, $businessId, ['limit' => 50]) : [
 $advances = $pdo !== null ? advance_list($pdo, $businessId) : [];
 $paymentLinks = $pdo !== null ? payment_link_list($pdo, $businessId, 0, 20) : [];
 
+$editPaymentId = (int) ($_GET['edit_payment'] ?? 0);
+$editAdvanceId = (int) ($_GET['edit_advance'] ?? 0);
+$editPayment = null;
+foreach ($payments as $pRow) {
+    if ((int) $pRow['id'] === $editPaymentId && $pRow['work_record_id'] === null) {
+        $editPayment = $pRow;
+        break;
+    }
+}
+$editAdvance = null;
+foreach ($advances as $aRow) {
+    if ((int) $aRow['id'] === $editAdvanceId && (float) $aRow['adjusted_amount'] <= 0) {
+        $editAdvance = $aRow;
+        break;
+    }
+}
+
 require __DIR__ . '/includes/layout_header.php';
 ?>
 
 <div class="row g-3 mb-4">
     <div class="col-12 col-lg-4">
         <div class="agro-card p-3 p-md-4 h-100">
-            <h2 class="h6 fw-bold mb-1">Record Normal Payment (बकाया वसूली)</h2>
+            <h2 class="h6 fw-bold mb-1"><?= $editPayment ? 'Edit Recovery Payment #' . (int) $editPayment['id'] : 'Record Normal Payment (बकाया वसूली)' ?></h2>
             <div class="small text-muted mb-3">सामान्य भुगतान और Due recovery यहाँ दर्ज करें।</div>
             <form method="post" action="payments.php" id="recordPaymentForm">
                 <?= csrf_field() ?>
-                <input type="hidden" name="action" value="record_payment">
+                <input type="hidden" name="action" value="<?= $editPayment ? 'update_payment' : 'record_payment' ?>">
+                <?php if ($editPayment): ?>
+                    <input type="hidden" name="payment_id" value="<?= (int) $editPayment['id'] ?>">
+                <?php endif; ?>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Customer *</label>
                     <select name="customer_id" id="paymentCustomerSelect" class="form-select form-select-sm" required>
                         <option value="">Select Customer</option>
+                        <?php $selPayCust = (int) ($editPayment['customer_id'] ?? $prefillCustomerId); ?>
                         <?php foreach ($customers as $c): ?>
                             <option value="<?= (int) $c['id'] ?>"
                                     data-name="<?= e((string) $c['name']) ?>"
                                     data-phone="<?= e((string) ($c['phone'] ?? '')) ?>"
                                     data-due="<?= e((string) $c['due_amount']) ?>"
-                                <?= (int) $c['id'] === $prefillCustomerId ? 'selected' : '' ?>>
+                                <?= (int) $c['id'] === $selPayCust ? 'selected' : '' ?>>
                                 <?= e((string) $c['name']) ?> (Due: <?= format_inr((float) $c['due_amount']) ?>)
                             </option>
                         <?php endforeach; ?>
@@ -120,33 +147,38 @@ require __DIR__ . '/includes/layout_header.php';
                 <div class="row g-2 mb-2">
                     <div class="col-6">
                         <label class="form-label small fw-semibold">Date *</label>
-                        <input type="date" name="payment_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
+                        <input type="date" name="payment_date" class="form-control form-control-sm" value="<?= e((string) ($editPayment['payment_date'] ?? date('Y-m-d'))) ?>" required>
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-semibold">Mode</label>
+                        <?php $selPayMode = (string) ($editPayment['payment_mode'] ?? 'cash'); ?>
                         <select name="payment_mode" class="form-select form-select-sm">
-                            <option value="cash">Cash</option>
-                            <option value="upi">UPI / PhonePe</option>
-                            <option value="bank">Bank Transfer</option>
-                            <option value="other">Other</option>
+                            <option value="cash" <?= $selPayMode === 'cash' ? 'selected' : '' ?>>Cash</option>
+                            <option value="upi" <?= $selPayMode === 'upi' ? 'selected' : '' ?>>UPI / PhonePe</option>
+                            <option value="bank" <?= $selPayMode === 'bank' ? 'selected' : '' ?>>Bank Transfer</option>
+                            <option value="other" <?= $selPayMode === 'other' ? 'selected' : '' ?>>Other</option>
                         </select>
                     </div>
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Amount (₹) *</label>
-                    <input type="number" step="0.01" min="1" name="amount" id="paymentAmountInput" class="form-control form-control-sm agro-num" required>
+                    <input type="number" step="0.01" min="1" name="amount" id="paymentAmountInput" class="form-control form-control-sm agro-num" value="<?= e((string) ($editPayment['amount'] ?? '')) ?>" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Note</label>
-                    <input type="text" name="note" id="paymentNoteInput" class="form-control form-control-sm" placeholder="Optional note">
+                    <input type="text" name="note" id="paymentNoteInput" class="form-control form-control-sm" value="<?= e((string) ($editPayment['note'] ?? '')) ?>" placeholder="Optional note">
                 </div>
                 <div class="d-grid gap-2">
                     <button type="submit" class="btn btn-success btn-sm" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
-                        <i class="bi bi-cash-coin me-1"></i>Save Payment
+                        <i class="bi bi-cash-coin me-1"></i><?= $editPayment ? 'Update Payment' : 'Save Payment' ?>
                     </button>
-                    <button type="button" id="paymentsQuickQrBtn" class="btn btn-outline-primary btn-sm" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
-                        <i class="bi bi-qr-code me-1"></i>Generate Payment Link &amp; QR
-                    </button>
+                    <?php if ($editPayment): ?>
+                        <a href="payments.php" class="btn btn-outline-secondary btn-sm">Cancel Edit</a>
+                    <?php else: ?>
+                        <button type="button" id="paymentsQuickQrBtn" class="btn btn-outline-primary btn-sm" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
+                            <i class="bi bi-qr-code me-1"></i>Generate Payment Link &amp; QR
+                        </button>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>
@@ -154,17 +186,21 @@ require __DIR__ . '/includes/layout_header.php';
 
     <div class="col-12 col-lg-4">
         <div class="agro-card p-3 p-md-4 h-100">
-            <h2 class="h6 fw-bold mb-1">Record Advance (अलग Advance खाता)</h2>
+            <h2 class="h6 fw-bold mb-1"><?= $editAdvance ? 'Edit Advance #' . (int) $editAdvance['id'] : 'Record Advance (अलग Advance खाता)' ?></h2>
             <div class="small text-muted mb-3">काम से पहले मिला Advance अलग से track होता है।</div>
             <form method="post" action="payments.php">
                 <?= csrf_field() ?>
-                <input type="hidden" name="action" value="record_advance">
+                <input type="hidden" name="action" value="<?= $editAdvance ? 'update_advance' : 'record_advance' ?>">
+                <?php if ($editAdvance): ?>
+                    <input type="hidden" name="advance_id" value="<?= (int) $editAdvance['id'] ?>">
+                <?php endif; ?>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Customer *</label>
                     <select name="customer_id" class="form-select form-select-sm" required>
                         <option value="">Select Customer</option>
+                        <?php $selAdvCust = (int) ($editAdvance['customer_id'] ?? $prefillCustomerId); ?>
                         <?php foreach ($customers as $c): ?>
-                            <option value="<?= (int) $c['id'] ?>" <?= (int) $c['id'] === $prefillCustomerId ? 'selected' : '' ?>>
+                            <option value="<?= (int) $c['id'] ?>" <?= (int) $c['id'] === $selAdvCust ? 'selected' : '' ?>>
                                 <?= e((string) $c['name']) ?> (Adv: <?= format_inr((float) $c['advance_balance']) ?>)
                             </option>
                         <?php endforeach; ?>
@@ -173,20 +209,25 @@ require __DIR__ . '/includes/layout_header.php';
                 <div class="row g-2 mb-2">
                     <div class="col-6">
                         <label class="form-label small fw-semibold">Date *</label>
-                        <input type="date" name="advance_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
+                        <input type="date" name="advance_date" class="form-control form-control-sm" value="<?= e((string) ($editAdvance['advance_date'] ?? date('Y-m-d'))) ?>" required>
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-semibold">Advance (₹) *</label>
-                        <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm agro-num" required>
+                        <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm agro-num" value="<?= e((string) ($editAdvance['amount'] ?? '')) ?>" required>
                     </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Note</label>
-                    <input type="text" name="note" class="form-control form-control-sm" placeholder="जैसे: रबी सीजन एडवांस">
+                    <input type="text" name="note" class="form-control form-control-sm" value="<?= e((string) ($editAdvance['note'] ?? '')) ?>" placeholder="जैसे: रबी सीजन एडवांस">
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm w-100" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
-                    <i class="bi bi-piggy-bank me-1"></i>Save Advance
-                </button>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm w-100" <?= $pdo === null || empty($customers) ? 'disabled' : '' ?>>
+                        <i class="bi bi-piggy-bank me-1"></i><?= $editAdvance ? 'Update Advance' : 'Save Advance' ?>
+                    </button>
+                    <?php if ($editAdvance): ?>
+                        <a href="payments.php" class="btn btn-outline-secondary btn-sm">Cancel Edit</a>
+                    <?php endif; ?>
+                </div>
             </form>
         </div>
     </div>
@@ -405,8 +446,9 @@ require __DIR__ . '/includes/layout_header.php';
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end text-success fw-semibold agro-num"><?= format_inr((float) $p['amount']) ?></td>
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <?php if ($p['work_record_id'] === null): ?>
+                                        <a href="payments.php?edit_payment=<?= (int) $p['id'] ?>" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit Payment"><i class="bi bi-pencil"></i></a>
                                         <form method="post"
                                               action="payments.php"
                                               class="d-inline"
@@ -462,8 +504,9 @@ require __DIR__ . '/includes/layout_header.php';
                                 </td>
                                 <td class="text-end agro-num"><?= format_inr((float) $a['amount']) ?></td>
                                 <td class="text-end fw-semibold text-primary agro-num"><?= format_inr((float) $a['remaining']) ?></td>
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <?php if ((float) $a['adjusted_amount'] <= 0): ?>
+                                        <a href="payments.php?edit_advance=<?= (int) $a['id'] ?>" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit Advance"><i class="bi bi-pencil"></i></a>
                                         <form method="post"
                                               action="payments.php"
                                               class="d-inline"
