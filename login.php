@@ -17,8 +17,8 @@ if (auth_check()) {
 $pdo = agro_db();
 $error = null;
 $flash = flash_get();
-$businessCode = strtoupper(trim((string) ($_POST['business_code'] ?? 'SHS-AGRO-01')));
-$phone = trim((string) ($_POST['phone'] ?? '9800000001'));
+$businessCode = strtoupper(trim((string) ($_POST['business_code'] ?? '')));
+$phone = trim((string) ($_POST['phone'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
             <span class="badge rounded-pill <?= $pdo !== null ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis' ?> border">
-                <?= $pdo !== null ? 'MySQL Online' : 'Demo Mode' ?>
+                <?= $pdo !== null ? 'Online' : 'Offline' ?>
             </span>
         </div>
 
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="mb-3">
                 <label for="businessCodeInput" class="form-label small fw-semibold">Business Workspace Code</label>
-                <input type="text" id="businessCodeInput" name="business_code" class="form-control text-uppercase" value="<?= e($businessCode) ?>" placeholder="e.g. SHS-AGRO-01" required>
+                <input type="text" id="businessCodeInput" name="business_code" class="form-control text-uppercase" value="<?= e($businessCode) ?>" placeholder="Enter workspace code" required>
             </div>
 
             <div class="mb-3">
@@ -115,10 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="mb-4">
                 <label for="passwordInput" class="form-label small fw-semibold">Password</label>
-                <input type="password" id="passwordInput" name="password" class="form-control" placeholder="••••••••" value="<?= $pdo === null ? 'demo1234' : '' ?>" required>
-                <div class="form-text">
-                    Demo Tenant: <code>SHS-AGRO-01</code> · Mobile: <code>9800000001</code> · Pass: <code>demo1234</code>
-                </div>
+                <input type="password" id="passwordInput" name="password" class="form-control" placeholder="••••••••" required>
             </div>
 
             <button type="submit" class="btn btn-success w-100 fw-semibold py-2 mb-3">
