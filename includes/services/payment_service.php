@@ -97,6 +97,58 @@ function payment_record(PDO $pdo, int $businessId, array $input): array
 }
 
 /**
+ * Update an unlinked normal recovery payment belonging to the business tenant.
+ *
+ * @param array{customer_id?:int,payment_date?:string,amount?:mixed,payment_mode?:string,note?:string} $input
+ * @return array{ok:bool,error:?string}
+ */
+function payment_update(PDO $pdo, int $businessId, int $paymentId, array $input): array
+{
+    $stmt = $pdo->prepare('SELECT * FROM payments WHERE business_id = ? AND id = ? LIMIT 1');
+    $stmt->execute([$businessId, $paymentId]);
+    $existing = $stmt->fetch();
+    if (!$existing) {
+        return ['ok' => false, 'error' => 'Payment record not found.'];
+    }
+    if ($existing['work_record_id'] !== null) {
+        return ['ok' => false, 'error' => 'यह spot payment है—इसे Work History में उस काम को Edit करके बदलें।'];
+    }
+
+    $customerId = isset($input['customer_id']) ? (int) $input['customer_id'] : (int) $existing['customer_id'];
+    if (customer_find($pdo, $businessId, $customerId) === null) {
+        return ['ok' => false, 'error' => 'कृपया सही ग्राहक चुनें।'];
+    }
+
+    $paymentDate = trim((string) ($input['payment_date'] ?? $existing['payment_date']));
+    $amount = round((float) ($input['amount'] ?? $existing['amount']), 2);
+    $mode = (string) ($input['payment_mode'] ?? $existing['payment_mode']);
+    $note = trim((string) ($input['note'] ?? ($existing['note'] ?? '')));
+
+    if (!in_array($mode, ['cash', 'upi', 'bank', 'other'], true)) {
+        $mode = 'cash';
+    }
+    if ($amount <= 0) {
+        return ['ok' => false, 'error' => 'भुगतान राशि (Amount > 0) दर्ज करें।'];
+    }
+
+    $upd = $pdo->prepare(
+        'UPDATE payments SET customer_id = ?, payment_date = ?, amount = ?, payment_mode = ?, note = ?
+         WHERE business_id = ? AND id = ?'
+    );
+    $upd->execute([
+        $customerId,
+        $paymentDate !== '' ? $paymentDate : (string) $existing['payment_date'],
+        $amount,
+        $mode,
+        substr($note !== '' ? $note : 'Due recovery payment', 0, 255),
+        $businessId,
+        $paymentId,
+    ]);
+
+    return ['ok' => true, 'error' => null];
+}
+
+/**
  * Delete an unlinked recovery payment (spot payments linked to work_records are managed via work edit/delete).
  *
  * @return array{ok:bool,error:?string}
@@ -181,6 +233,52 @@ function advance_record(PDO $pdo, int $businessId, array $input): array
     $stmt->execute([$businessId, $customerId, $date, $amount, $note !== '' ? $note : 'Advance received']);
 
     return ['ok' => true, 'error' => null, 'id' => (int) $pdo->lastInsertId()];
+}
+
+/**
+ * Update an unadjusted Advance entry belonging to the business tenant.
+ *
+ * @param array{customer_id?:int,advance_date?:string,amount?:mixed,note?:string} $input
+ * @return array{ok:bool,error:?string}
+ */
+function advance_update(PDO $pdo, int $businessId, int $advanceId, array $input): array
+{
+    $stmt = $pdo->prepare('SELECT * FROM advances WHERE business_id = ? AND id = ? LIMIT 1');
+    $stmt->execute([$businessId, $advanceId]);
+    $existing = $stmt->fetch();
+    if (!$existing) {
+        return ['ok' => false, 'error' => 'Advance record not found.'];
+    }
+    if ((float) $existing['adjusted_amount'] > 0) {
+        return ['ok' => false, 'error' => 'यह Advance आंशिक या पूर्ण रूप से adjust हो चुका है—इसे बदला नहीं जा सकता।'];
+    }
+
+    $customerId = isset($input['customer_id']) ? (int) $input['customer_id'] : (int) $existing['customer_id'];
+    if (customer_find($pdo, $businessId, $customerId) === null) {
+        return ['ok' => false, 'error' => 'कृपया सही ग्राहक चुनें।'];
+    }
+
+    $date = trim((string) ($input['advance_date'] ?? $existing['advance_date']));
+    $amount = round((float) ($input['amount'] ?? $existing['amount']), 2);
+    $note = trim((string) ($input['note'] ?? ($existing['note'] ?? '')));
+
+    if ($amount <= 0) {
+        return ['ok' => false, 'error' => 'Advance राशि (> 0) दर्ज करें।'];
+    }
+
+    $upd = $pdo->prepare(
+        'UPDATE advances SET customer_id = ?, advance_date = ?, amount = ?, note = ? WHERE business_id = ? AND id = ?'
+    );
+    $upd->execute([
+        $customerId,
+        $date !== '' ? $date : (string) $existing['advance_date'],
+        $amount,
+        substr($note !== '' ? $note : 'Advance received', 0, 255),
+        $businessId,
+        $advanceId,
+    ]);
+
+    return ['ok' => true, 'error' => null];
 }
 
 /**
