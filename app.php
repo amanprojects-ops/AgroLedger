@@ -198,7 +198,7 @@ $whatsappShareUrl = app_release_whatsapp_url(
         <form method="get" action="app.php" class="p-3 rounded-3 bg-white border mb-3">
             <label for="lookupBizCode" class="form-label small fw-semibold mb-1">Find Business App Link by Workspace Code</label>
             <div class="input-group input-group-sm">
-                <input type="text" id="lookupBizCode" name="code" class="form-control text-uppercase" value="<?= e($businessCode) ?>" placeholder="e.g. SHS-AGRO-01">
+                <input type="text" id="lookupBizCode" name="code" class="form-control text-uppercase" value="<?= e($businessCode) ?>" placeholder="Enter workspace code">
                 <?php if ($refCode !== ''): ?>
                     <input type="hidden" name="ref" value="<?= e($refCode) ?>">
                 <?php endif; ?>
