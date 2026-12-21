@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -120,7 +121,7 @@ fun ExpensesTab(
             if (filtered.isEmpty()) {
                 item { Text("No expense records found.", color = Color.Gray, modifier = Modifier.padding(12.dp)) }
             } else {
-                items(filtered, key = { it.id }) { e ->
+                itemsIndexed(filtered, key = { idx, e -> "${e.id}_$idx" }) { _, e ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -336,7 +337,7 @@ fun AccountsTab(
                     if (dueList.isEmpty()) {
                         item { Text("No pending customer dues!", color = AgroEmerald, modifier = Modifier.padding(12.dp)) }
                     } else {
-                        items(dueList, key = { it.id }) { c ->
+                        itemsIndexed(dueList, key = { idx, c -> "${c.id}_$idx" }) { _, c ->
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -386,7 +387,7 @@ fun AccountsTab(
                 ) { Text("+ Record Normal Payment") }
 
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(payments, key = { it.id }) { p ->
+                    itemsIndexed(payments, key = { idx, p -> "${p.id}_$idx" }) { _, p ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -435,7 +436,7 @@ fun AccountsTab(
                 }
 
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(advances, key = { it.id }) { a ->
+                    itemsIndexed(advances, key = { idx, a -> "${a.id}_$idx" }) { _, a ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -477,7 +478,7 @@ fun AccountsTab(
                 ) { Text("+ Create UPI Payment Link / QR") }
 
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(paymentLinks, key = { it.id }) { pl ->
+                    itemsIndexed(paymentLinks, key = { idx, pl -> "${pl.id}_$idx" }) { _, pl ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
