@@ -768,6 +768,9 @@
         }
 
         const currentCategory = () => (catInput ? catInput.value : 'land');
+        const workFormEl = document.getElementById('dailyWorkForm');
+        const minServiceFee = Math.max(0, parseFloat(workFormEl && workFormEl.dataset.minFee ? workFormEl.dataset.minFee : '0') || 0);
+        const applyMinFeeLimit = (amt) => (minServiceFee > 0 && amt > 0 && amt < minServiceFee) ? minServiceFee : amt;
 
         const recalcLand = () => {
             const bigha = Math.max(0, parseFloat(bighaEl.value) || 0);
@@ -777,7 +780,8 @@
 
             const totalKatha = (bigha * 20) + katha + (dhur / 20);
             const totalDecimal = totalKatha * 5;
-            const amount = Math.round(totalKatha * rate * 100) / 100;
+            const rawAmount = Math.round(totalKatha * rate * 100) / 100;
+            const amount = applyMinFeeLimit(rawAmount);
 
             if (outKatha) {
                 outKatha.textContent = totalKatha.toFixed(2).replace(/\.00$/, '') + ' कट्ठा';
@@ -786,7 +790,7 @@
                 outDecimal.textContent = totalDecimal.toFixed(2).replace(/\.00$/, '') + ' Decimal';
             }
             if (outAmount) {
-                outAmount.textContent = formatInr(amount);
+                outAmount.textContent = formatInr(amount) + (amount > rawAmount ? ' (Min Fee)' : '');
             }
 
             if (expectedInput && currentCategory() === 'land') {
@@ -801,9 +805,10 @@
             }
             const qty = Math.max(0, parseFloat(qtyEl.value) || 0);
             const rate = Math.max(0, parseFloat(unitRateEl.value) || 0);
-            const amount = Math.round(qty * rate * 100) / 100;
+            const rawAmount = Math.round(qty * rate * 100) / 100;
+            const amount = applyMinFeeLimit(rawAmount);
             if (outAmount) {
-                outAmount.textContent = formatInr(amount);
+                outAmount.textContent = formatInr(amount) + (amount > rawAmount ? ' (Min Fee)' : '');
             }
             if (expectedInput && (rate > 0 || currentCategory() !== 'custom')) {
                 expectedInput.value = amount % 1 === 0 ? String(amount) : amount.toFixed(2);
