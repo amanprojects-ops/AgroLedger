@@ -5,9 +5,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,27 +35,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.agroledger.app.data.AgroApiClient
 import com.agroledger.app.data.OfflineSyncStore
 import com.agroledger.app.data.SessionStore
 import com.agroledger.app.model.AdvanceItem
+import com.agroledger.app.model.AppReleaseInfo
 import com.agroledger.app.model.AuthSession
 import com.agroledger.app.model.BusinessProfile
 import com.agroledger.app.model.Chart7DaySeries
 import com.agroledger.app.model.CustomerItem
 import com.agroledger.app.model.DashboardKpis
 import com.agroledger.app.model.ExpenseItem
+import com.agroledger.app.model.FeeReferralSettings
 import com.agroledger.app.model.PaymentItem
 import com.agroledger.app.model.PaymentLinkItem
+import com.agroledger.app.model.ReferralCommissionItem
+import com.agroledger.app.model.ReferralPartnerItem
 import com.agroledger.app.model.SyncMode
 import com.agroledger.app.model.TenantSettingsBundle
 import com.agroledger.app.model.WorkRateItem
 import com.agroledger.app.model.WorkRecordItem
 import com.agroledger.app.model.WorkTypeItem
+import com.agroledger.app.ui.components.AgroBrandLogo
+import com.agroledger.app.ui.components.AgroLoaderDialog
 import com.agroledger.app.ui.components.AgroSweetAlertDialog
 import com.agroledger.app.ui.components.PaymentLinkQrDialog
 import com.agroledger.app.ui.components.SweetAlertData
@@ -95,9 +106,15 @@ fun DashboardScreen(
     var payments by remember { mutableStateOf<List<PaymentItem>>(emptyList()) }
     var advances by remember { mutableStateOf<List<AdvanceItem>>(emptyList()) }
     var paymentLinks by remember { mutableStateOf<List<PaymentLinkItem>>(emptyList()) }
+    var feeReferral by remember { mutableStateOf(FeeReferralSettings()) }
+    var referralPartners by remember { mutableStateOf<List<ReferralPartnerItem>>(emptyList()) }
+    var referralCommissions by remember { mutableStateOf<List<ReferralCommissionItem>>(emptyList()) }
+    var appRelease by remember { mutableStateOf(AppReleaseInfo()) }
     var settingsBundle by remember { mutableStateOf(TenantSettingsBundle()) }
 
     var pendingCount by remember { mutableStateOf(offlineStore.pendingOperations(session.businessCode).size) }
+    var isSyncing by remember { mutableStateOf(false) }
+    var loaderMessage by remember { mutableStateOf<String?>(null) }
     var sweetAlert by remember { mutableStateOf<SweetAlertData?>(null) }
 
     var settleTarget by remember { mutableStateOf<CustomerItem?>(null) }
@@ -120,47 +137,63 @@ fun DashboardScreen(
 
     fun refreshFromServer(showSyncSuccess: Boolean = false, showFailureAlert: Boolean = true) {
         scope.launch {
-            val pending = offlineStore.pendingOperations(session.businessCode)
-            val result = if (pending.isNotEmpty()) {
-                apiClient.pushSyncBatch(pending).map { (applied, snap) ->
-                    offlineStore.clearForBusiness(session.businessCode)
-                    pendingCount = 0
-                    showSuccess("Synced!", "Synced $applied offline item(s) with server.")
-                    snap
-                }
-            } else {
-                apiClient.pullSync().also { res ->
-                    if (showSyncSuccess && res.isSuccess) {
-                        showSuccess("Up to Date", "All records synced with server.")
+            isSyncing = true
+            val isInitialEmpty = customers.isEmpty() && works.isEmpty() && rates.isEmpty()
+            if (showSyncSuccess || isInitialEmpty) {
+                loaderMessage = if (pendingCount > 0) "Syncing $pendingCount offline item(s)..." else "Syncing workspace..."
+            }
+            try {
+                val pending = offlineStore.pendingOperations(session.businessCode)
+                val result = if (pending.isNotEmpty()) {
+                    apiClient.pushSyncBatch(pending).map { (applied, snap) ->
+                        offlineStore.clearForBusiness(session.businessCode)
+                        pendingCount = 0
+                        showSuccess("Synced!", "Synced $applied offline item(s) with server.")
+                        snap
+                    }
+                } else {
+                    apiClient.pullSync().also { res ->
+                        if (showSyncSuccess && res.isSuccess) {
+                            showSuccess("Up to Date", "All records synced with server.")
+                        }
                     }
                 }
-            }
-            result.onSuccess { snap ->
-                businessProfile = snap.business
-                kpis = snap.kpis
-                chart7d = snap.chart7d
-                workTypes = snap.workTypes
-                rates = snap.rates
-                customers = snap.customers
-                works = snap.works
-                expenses = snap.expenses
-                payments = snap.payments
-                advances = snap.advances
-                paymentLinks = snap.paymentLinks
-                settingsBundle = TenantSettingsBundle(
-                    business = snap.business,
-                    upiId = snap.upiId,
-                    upiPayeeName = snap.upiPayeeName,
-                    upiMerchantCode = snap.upiMerchantCode,
-                    upiIncludeTr = snap.upiIncludeTr,
-                    bighaToKatha = snap.bighaToKatha,
-                    kathaToDhur = snap.kathaToDhur,
-                    kathaToDecimal = snap.kathaToDecimal
-                )
-            }.onFailure { err ->
-                if (showFailureAlert) {
-                    showError("Connection Error", err.message ?: "Unable to connect. Offline mode active.")
+                result.onSuccess { snap ->
+                    businessProfile = snap.business
+                    kpis = snap.kpis
+                    chart7d = snap.chart7d
+                    workTypes = snap.workTypes
+                    rates = snap.rates
+                    customers = snap.customers
+                    works = snap.works
+                    expenses = snap.expenses
+                    payments = snap.payments
+                    advances = snap.advances
+                    paymentLinks = snap.paymentLinks
+                    feeReferral = snap.feeReferral
+                    referralPartners = snap.referralPartners
+                    referralCommissions = snap.referralCommissions
+                    appRelease = snap.appRelease
+                    settingsBundle = TenantSettingsBundle(
+                        business = snap.business,
+                        upiId = snap.upiId,
+                        upiPayeeName = snap.upiPayeeName,
+                        upiMerchantCode = snap.upiMerchantCode,
+                        upiIncludeTr = snap.upiIncludeTr,
+                        bighaToKatha = snap.bighaToKatha,
+                        kathaToDhur = snap.kathaToDhur,
+                        kathaToDecimal = snap.kathaToDecimal,
+                        feeReferral = snap.feeReferral,
+                        appRelease = snap.appRelease
+                    )
+                }.onFailure { err ->
+                    if (showFailureAlert) {
+                        showError("Connection Error", err.message ?: "Unable to connect. Offline mode active.")
+                    }
                 }
+            } finally {
+                isSyncing = false
+                loaderMessage = null
             }
         }
     }
@@ -180,17 +213,27 @@ fun DashboardScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            businessProfile.name.ifBlank { session.businessName },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "${session.businessCode} · ${session.userName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.Gray
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AgroBrandLogo(size = 34.dp)
+                        Column {
+                            Text(
+                                businessProfile.name.ifBlank { session.businessName },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${session.businessCode} · ${session.userName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Gray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -260,6 +303,11 @@ fun DashboardScreen(
                 .padding(padding)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            if (isSyncing) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                )
+            }
             when (selectedTab) {
                 0 -> HomeOverviewTab(
                     kpis = kpis,
@@ -273,6 +321,8 @@ fun DashboardScreen(
                     customers = customers,
                     rates = rates,
                     works = works,
+                    minServiceFee = feeReferral.minServiceFee,
+                    referralPartners = referralPartners,
                     onSaveWork = { editId, payload, inlineCust ->
                         scope.launch {
                             if (editId == null && syncMode == SyncMode.OFFLINE_QUEUE) {
@@ -288,41 +338,51 @@ fun DashboardScreen(
                                 return@launch
                             }
 
-                            var resolvedPayload = payload
-                            if (editId == null && inlineCust != null) {
-                                val cRes = apiClient.createCustomer(inlineCust.first, inlineCust.second, inlineCust.third)
-                                val newId = cRes.getOrElse {
-                                    showError("Customer Failed", it.message ?: "Could not create inline customer.")
-                                    return@launch
+                            loaderMessage = "Saving work record..."
+                            try {
+                                var resolvedPayload = payload
+                                if (editId == null && inlineCust != null) {
+                                    val cRes = apiClient.createCustomer(inlineCust.first, inlineCust.second, inlineCust.third)
+                                    val newId = cRes.getOrElse {
+                                        showError("Customer Failed", it.message ?: "Could not create inline customer.")
+                                        return@launch
+                                    }
+                                    resolvedPayload = JSONObject(payload.toString()).apply { put("customer_id", newId) }
                                 }
-                                resolvedPayload = JSONObject(payload.toString()).apply { put("customer_id", newId) }
-                            }
 
-                            val res = if (editId == null) {
-                                apiClient.createWork(resolvedPayload).map { "New daily work record saved." }
-                            } else {
-                                apiClient.updateWork(editId, resolvedPayload).map { "Work record updated cleanly." }
-                            }
-                            res.onSuccess { msg ->
-                                showSuccess("Saved!", msg)
-                                refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
-                            }.onFailure { err ->
-                                if (editId == null && inlineCust == null) {
-                                    enqueueOffline("work_create", resolvedPayload)
+                                val res = if (editId == null) {
+                                    apiClient.createWork(resolvedPayload).map { "New daily work record saved." }
                                 } else {
-                                    showError("Save Failed", err.message ?: "Could not save work record.")
+                                    apiClient.updateWork(editId, resolvedPayload).map { "Work record updated cleanly." }
                                 }
+                                res.onSuccess { msg ->
+                                    showSuccess("Saved!", msg)
+                                    refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
+                                }.onFailure { err ->
+                                    if (editId == null && inlineCust == null) {
+                                        enqueueOffline("work_create", resolvedPayload)
+                                    } else {
+                                        showError("Save Failed", err.message ?: "Could not save work record.")
+                                    }
+                                }
+                            } finally {
+                                loaderMessage = null
                             }
                         }
                     },
                     onDeleteWork = { workId ->
                         scope.launch {
-                            apiClient.deleteWork(workId)
-                                .onSuccess {
-                                    showSuccess("Deleted!", "Work record deleted and customer Hisab updated.")
-                                    refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
-                                }
-                                .onFailure { showError("Delete Failed", it.message ?: "Delete failed.") }
+                            loaderMessage = "Deleting work record..."
+                            try {
+                                apiClient.deleteWork(workId)
+                                    .onSuccess {
+                                        showSuccess("Deleted!", "Work record deleted and customer Hisab updated.")
+                                        refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
+                                    }
+                                    .onFailure { showError("Delete Failed", it.message ?: "Delete failed.") }
+                            } finally {
+                                loaderMessage = null
+                            }
                         }
                     },
                     onRequestQrForWork = { work ->
@@ -530,7 +590,7 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Expenses", "Rates & Products", "Reports", "Settings").forEachIndexed { idx, label ->
+                        listOf("Expenses", "Rates & Products", "Referrals & Fees", "Reports", "Settings").forEachIndexed { idx, label ->
                             FilterChip(
                                 selected = moreSubTab == idx,
                                 onClick = { moreSubTab = idx },
@@ -665,12 +725,26 @@ fun DashboardScreen(
                             }
                         )
 
-                        2 -> ReportsTab(
+                        2 -> ReferralsTab(
+                            partners = referralPartners,
+                            commissions = referralCommissions,
+                            feeSettings = feeReferral,
+                            appRelease = appRelease,
+                            customers = customers,
+                            apiClient = apiClient,
+                            onAlert = { sweetAlert = it },
+                            onSuccessRefresh = { msg ->
+                                showSuccess("Saved!", msg)
+                                refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
+                            }
+                        )
+
+                        3 -> ReportsTab(
                             apiClient = apiClient,
                             onAlert = { sweetAlert = it }
                         )
 
-                        3 -> SettingsTab(
+                        4 -> SettingsTab(
                             initialBundle = settingsBundle,
                             initialBusiness = businessProfile,
                             syncMode = syncMode,
@@ -714,16 +788,21 @@ fun DashboardScreen(
                         settleTarget = null
                         return@launch
                     }
-                    apiClient.settleCustomerDue(customer.id, date, mode, useAdv, amt, note)
-                        .onSuccess { settled ->
-                            settleTarget = null
-                            showSuccess("Hisab Settled!", "Settled ${formatInr(settled)} for ${customer.name}.")
-                            refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
-                        }
-                        .onFailure {
-                            settleTarget = null
-                            enqueueOffline("settle_due", payload)
-                        }
+                    loaderMessage = "Settling account..."
+                    try {
+                        apiClient.settleCustomerDue(customer.id, date, mode, useAdv, amt, note)
+                            .onSuccess { settled ->
+                                settleTarget = null
+                                showSuccess("Hisab Settled!", "Settled ${formatInr(settled)} for ${customer.name}.")
+                                refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
+                            }
+                            .onFailure {
+                                settleTarget = null
+                                enqueueOffline("settle_due", payload)
+                            }
+                    } finally {
+                        loaderMessage = null
+                    }
                 }
             }
         )
@@ -739,13 +818,18 @@ fun DashboardScreen(
             onDismiss = { createQrTarget = null },
             onCreate = { cid, wid, linkAmt, upi, payee, note, saveUpi ->
                 scope.launch {
-                    apiClient.createPaymentLink(cid, wid, linkAmt, upi, payee, note, saveUpi)
-                        .onSuccess { created ->
-                            createQrTarget = null
-                            viewingLink = created
-                            refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
-                        }
-                        .onFailure { showError("QR Link Failed", it.message ?: "Could not create payment link.") }
+                    loaderMessage = "Generating Payment Link & QR..."
+                    try {
+                        apiClient.createPaymentLink(cid, wid, linkAmt, upi, payee, note, saveUpi)
+                            .onSuccess { created ->
+                                createQrTarget = null
+                                viewingLink = created
+                                refreshFromServer(showSyncSuccess = false, showFailureAlert = false)
+                            }
+                            .onFailure { showError("QR Link Failed", it.message ?: "Could not create payment link.") }
+                    } finally {
+                        loaderMessage = null
+                    }
                 }
             }
         )
@@ -803,4 +887,9 @@ fun DashboardScreen(
     sweetAlert?.let { alert ->
         AgroSweetAlertDialog(data = alert, onDismiss = { sweetAlert = null })
     }
+
+    AgroLoaderDialog(
+        visible = loaderMessage != null,
+        message = loaderMessage ?: "Loading..."
+    )
 }
