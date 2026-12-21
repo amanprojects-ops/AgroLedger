@@ -1,5 +1,7 @@
 package com.agroledger.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,17 +11,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,18 +43,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.agroledger.app.data.AgroApiClient
+import com.agroledger.app.model.AppReleaseInfo
 import com.agroledger.app.model.BusinessProfile
+import com.agroledger.app.model.FeeReferralSettings
 import com.agroledger.app.model.FullReportBundle
 import com.agroledger.app.model.SyncMode
 import com.agroledger.app.model.TenantSettingsBundle
+import com.agroledger.app.ui.components.AgroInlineLoader
 import com.agroledger.app.ui.components.AgroKpiCard
+import com.agroledger.app.ui.components.AgroLoaderDialog
 import com.agroledger.app.ui.components.SweetAlertData
 import com.agroledger.app.ui.components.SweetAlertType
+import com.agroledger.app.ui.components.copyToClipboard
 import com.agroledger.app.ui.components.formatInr
 import com.agroledger.app.ui.components.todayIsoDate
 import com.agroledger.app.ui.theme.AgroAmber
@@ -118,8 +133,15 @@ fun ReportsTab(
         }
 
         val rep = bundle
+        if (loading && rep != null) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
         if (rep == null) {
-            Text(if (loading) "Loading reports..." else "Tap Go to load reports.", color = Color.Gray)
+            if (loading) {
+                AgroInlineLoader("Loading reports...")
+            } else {
+                Text("Tap Go to load reports.", color = Color.Gray)
+            }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -254,10 +276,17 @@ fun SettingsTab(
     var merchantCode by remember(initialBundle) { mutableStateOf(initialBundle.upiMerchantCode) }
     var includeTr by remember(initialBundle) { mutableStateOf(initialBundle.upiIncludeTr) }
 
+    var minServiceFeeStr by remember(initialBundle) { mutableStateOf(initialBundle.feeReferral.minServiceFee.toString()) }
+    var minPayoutStr by remember(initialBundle) { mutableStateOf(initialBundle.feeReferral.minReferralPayout.toString()) }
+    var defCommType by remember(initialBundle) { mutableStateOf(initialBundle.feeReferral.defaultCommissionType) }
+    var defCommValStr by remember(initialBundle) { mutableStateOf(initialBundle.feeReferral.defaultCommissionValue.toString()) }
+    var releaseInfo by remember(initialBundle) { mutableStateOf(initialBundle.appRelease) }
+
     var curPass by remember { mutableStateOf("") }
     var newPass by remember { mutableStateOf("") }
     var confirmPass by remember { mutableStateOf("") }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -274,6 +303,13 @@ fun SettingsTab(
             payeeName = b.upiPayeeName.ifBlank { b.business.name }
             merchantCode = b.upiMerchantCode
             includeTr = b.upiIncludeTr
+            minServiceFeeStr = b.feeReferral.minServiceFee.toString()
+            minPayoutStr = b.feeReferral.minReferralPayout.toString()
+            defCommType = b.feeReferral.defaultCommissionType
+            defCommValStr = b.feeReferral.defaultCommissionValue.toString()
+        }
+        apiClient.fetchAppRelease().onSuccess { rel ->
+            releaseInfo = rel
         }
     }
 
@@ -377,6 +413,138 @@ fun SettingsTab(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save UPI Settings") }
+            }
+        }
+
+        // Minimum Fee & Default Referral Commission Settings
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Minimum Fee & Referral Rules", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = minServiceFeeStr,
+                        onValueChange = { minServiceFeeStr = it },
+                        label = { Text("Min Service Fee (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = minPayoutStr,
+                        onValueChange = { minPayoutStr = it },
+                        label = { Text("Min Payout (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = defCommType == "percent", onClick = { defCommType = "percent" }, label = { Text("Percent (%)") })
+                    FilterChip(selected = defCommType == "fixed", onClick = { defCommType = "fixed" }, label = { Text("Fixed (₹)") })
+                }
+                OutlinedTextField(
+                    value = defCommValStr,
+                    onValueChange = { defCommValStr = it },
+                    label = { Text("Default Referral Commission") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            apiClient.updateFeeReferralSettings(
+                                minServiceFee = minServiceFeeStr.toDoubleOrNull() ?: 0.0,
+                                minReferralPayout = minPayoutStr.toDoubleOrNull() ?: 0.0,
+                                defaultCommissionType = defCommType,
+                                defaultCommissionValue = defCommValStr.toDoubleOrNull() ?: 5.0
+                            ).onSuccess {
+                                onSuccessRefresh("Minimum fee and referral settings saved.")
+                            }.onFailure {
+                                onAlert(SweetAlertData(SweetAlertType.ERROR, "Save Failed", it.message ?: "Save failed."))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Fee & Referral Settings") }
+            }
+        }
+
+        // Latest Android APK Download & Public Business Link (Never displays internal API URLs/tokens)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Android App (.apk) & Public Business Link", fontWeight = FontWeight.Bold)
+                Text(
+                    if (releaseInfo.available) {
+                        "Latest APK: v${releaseInfo.versionName} (${releaseInfo.sizeHuman}) · Downloads: ${releaseInfo.downloadCount}"
+                    } else {
+                        "No APK published yet. Publish from Admin Web Panel or button below."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (releaseInfo.available) AgroEmerald else Color.Gray
+                )
+                if (releaseInfo.publicUrl.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { copyToClipboard(context, "Public Business App Link", releaseInfo.publicUrl, onAlert) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(" Copy Link", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val wa = releaseInfo.whatsappUrl
+                                if (wa.isNotBlank()) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(wa)))
+                                    }.onFailure {
+                                        onAlert(SweetAlertData(SweetAlertType.WARNING, "WhatsApp Unavailable", "WhatsApp app is not installed on this device."))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(" WhatsApp", maxLines = 1)
+                        }
+                    }
+                }
+                if (releaseInfo.available && releaseInfo.downloadUrl.isNotBlank()) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseInfo.downloadUrl)))
+                            }.onFailure {
+                                onAlert(SweetAlertData(SweetAlertType.ERROR, "Browser Unavailable", "No browser app found to open APK download."))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(" Download & Install Latest APK")
+                    }
+                } else if (releaseInfo.localCandidateAvailable) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                apiClient.publishLocalApk(
+                                    versionName = releaseInfo.versionName.ifBlank { "1.0.0" },
+                                    versionCode = releaseInfo.versionCode.coerceAtLeast(10),
+                                    releaseNotes = "Published from AgroLedger app"
+                                ).onSuccess { updated ->
+                                    releaseInfo = updated
+                                    onSuccessRefresh("Latest APK published to public business link.")
+                                }.onFailure {
+                                    onAlert(SweetAlertData(SweetAlertType.ERROR, "Publish Failed", it.message ?: "Unable to publish APK."))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Publish Built APK (${releaseInfo.localCandidateSizeHuman})")
+                    }
+                }
             }
         }
 
