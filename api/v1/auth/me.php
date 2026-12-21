@@ -14,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     json_response(['status' => 'error', 'message' => 'Method Not Allowed'], 405);
 }
 
+api_require_client_secret();
+
 $pdo = agro_db();
 if ($pdo === null) {
     json_response(['status' => 'error', 'message' => 'Database unavailable'], 503);
