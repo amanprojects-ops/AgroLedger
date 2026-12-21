@@ -32,6 +32,12 @@ if (!$res['ok'] || !$res['user']) {
     json_response(['status' => 'error', 'message' => $res['error'] ?? 'Registration failed'], 422);
 }
 
+$refCode = strtoupper(trim((string) ($input['referral_code'] ?? '')));
+if ($refCode !== '' && !empty($res['user']['business_id'])) {
+    require_once dirname(__DIR__, 3) . '/includes/services/settings_service.php';
+    settings_save_map($pdo, (int) $res['user']['business_id'], ['referred_by_code' => substr($refCode, 0, 40)]);
+}
+
 $deviceName = (string) ($input['device_name'] ?? 'android-app');
 $token = api_issue_token(
     $pdo,
