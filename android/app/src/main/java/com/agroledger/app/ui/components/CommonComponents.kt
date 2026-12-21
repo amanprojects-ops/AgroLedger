@@ -31,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,12 +45,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.agroledger.app.R
 import com.agroledger.app.model.PaymentLinkItem
 import com.agroledger.app.ui.theme.AgroEmerald
 import com.google.zxing.BarcodeFormat
@@ -60,8 +67,9 @@ import java.util.Date
 import java.util.Locale
 
 fun formatInr(amount: Double): String {
-    val df = if (amount % 1.0 == 0.0) DecimalFormat("#,##0") else DecimalFormat("#,##0.00")
-    return "₹${df.format(amount)}"
+    val safe = if (amount.isNaN() || amount.isInfinite()) 0.0 else amount
+    val df = if (safe % 1.0 == 0.0) DecimalFormat("#,##0") else DecimalFormat("#,##0.00")
+    return "₹${df.format(safe)}"
 }
 
 fun todayIsoDate(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -72,15 +80,28 @@ fun copyToClipboard(
     text: String,
     onAlert: (SweetAlertData) -> Unit
 ) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    cm?.setPrimaryClip(ClipData.newPlainText(label, text))
-    onAlert(
-        SweetAlertData(
-            type = SweetAlertType.SUCCESS,
-            title = "Copied!",
-            message = "$label copied to clipboard."
+    val copied = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        cm != null
+    }.getOrDefault(false)
+    if (copied) {
+        onAlert(
+            SweetAlertData(
+                type = SweetAlertType.SUCCESS,
+                title = "Copied!",
+                message = "$label copied to clipboard."
+            )
         )
-    )
+    } else {
+        onAlert(
+            SweetAlertData(
+                type = SweetAlertType.INFO,
+                title = label,
+                message = text
+            )
+        )
+    }
 }
 
 fun generateQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? {
@@ -95,6 +116,88 @@ fun generateQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? {
         }
         bmp.asImageBitmap()
     }.getOrNull()
+}
+
+@Composable
+fun AgroBrandLogo(
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier
+) {
+    Image(
+        painter = painterResource(id = R.drawable.agro_logo),
+        contentDescription = "AgroLedger Logo",
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(10.dp))
+    )
+}
+
+@Composable
+fun AgroInlineLoader(
+    message: String = "Loading...",
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CircularProgressIndicator(
+                color = AgroEmerald,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF1E293B)
+            )
+        }
+    }
+}
+
+@Composable
+fun AgroLoaderDialog(
+    visible: Boolean,
+    message: String = "Loading..."
+) {
+    if (!visible) return
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AgroBrandLogo(size = 46.dp)
+                CircularProgressIndicator(
+                    color = AgroEmerald,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(30.dp)
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF0F172A)
+                )
+            }
+        }
+    }
 }
 
 @Composable
