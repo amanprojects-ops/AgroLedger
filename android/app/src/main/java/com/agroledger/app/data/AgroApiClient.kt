@@ -2,6 +2,7 @@ package com.agroledger.app.data
 
 import com.agroledger.app.config.ApiConfig
 import com.agroledger.app.model.AdvanceItem
+import com.agroledger.app.model.AppReleaseInfo
 import com.agroledger.app.model.AuthSession
 import com.agroledger.app.model.BusinessProfile
 import com.agroledger.app.model.Chart7DaySeries
@@ -10,10 +11,15 @@ import com.agroledger.app.model.CustomerItem
 import com.agroledger.app.model.DashboardKpis
 import com.agroledger.app.model.ExpenseItem
 import com.agroledger.app.model.ExpenseSummary
+import com.agroledger.app.model.FeeReferralSettings
 import com.agroledger.app.model.FullReportBundle
 import com.agroledger.app.model.OfflineOperation
 import com.agroledger.app.model.PaymentItem
 import com.agroledger.app.model.PaymentLinkItem
+import com.agroledger.app.model.ReferralBundle
+import com.agroledger.app.model.ReferralCommissionItem
+import com.agroledger.app.model.ReferralPartnerItem
+import com.agroledger.app.model.ReferralSummary
 import com.agroledger.app.model.ReportDailyRow
 import com.agroledger.app.model.ReportMonthlyRow
 import com.agroledger.app.model.ReportSummary
@@ -57,7 +63,11 @@ data class SyncSnapshotResult(
     val upiIncludeTr: Boolean,
     val bighaToKatha: String,
     val kathaToDhur: String,
-    val kathaToDecimal: String
+    val kathaToDecimal: String,
+    val feeReferral: FeeReferralSettings = FeeReferralSettings(),
+    val referralPartners: List<ReferralPartnerItem> = emptyList(),
+    val referralCommissions: List<ReferralCommissionItem> = emptyList(),
+    val appRelease: AppReleaseInfo = AppReleaseInfo()
 )
 
 /**
@@ -80,10 +90,13 @@ class AgroApiClient(private val sessionStore: SessionStore) {
             }
             val json = request("POST", "auth/login.php", body.toString(), requireAuth = false)
             if (json.optString("status") != "ok") {
-                error(json.optString("message", "Login failed"))
+                throw ApiMessageException(json.optString("message", "Login failed"))
             }
-            val user = json.getJSONObject("user")
-            val token = json.getString("access_token")
+            val user = json.optJSONObject("user") ?: throw ApiMessageException("Invalid server login response.")
+            val token = json.optString("access_token", "")
+            if (token.isBlank()) {
+                throw ApiMessageException("Session token missing from server response.")
+            }
             val session = AuthSession(
                 userName = user.optString("name"),
                 role = user.optString("role"),
@@ -101,7 +114,8 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         phone: String,
         district: String,
         password: String,
-        businessCode: String = ""
+        businessCode: String = "",
+        referralCode: String = ""
     ): Result<AuthSession> = withContext(Dispatchers.IO) {
         safeRun {
             val body = JSONObject().apply {
@@ -113,14 +127,20 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 if (businessCode.isNotBlank()) {
                     put("business_code", businessCode.trim().uppercase())
                 }
+                if (referralCode.isNotBlank()) {
+                    put("referral_code", referralCode.trim().uppercase())
+                }
                 put("device_name", "android-app")
             }
             val json = request("POST", "auth/register.php", body.toString(), requireAuth = false)
             if (json.optString("status") != "ok") {
-                error(json.optString("message", "Registration failed"))
+                throw ApiMessageException(json.optString("message", "Registration failed"))
             }
-            val user = json.getJSONObject("user")
-            val token = json.getString("access_token")
+            val user = json.optJSONObject("user") ?: throw ApiMessageException("Invalid registration response.")
+            val token = json.optString("access_token", "")
+            if (token.isBlank()) {
+                throw ApiMessageException("Session token missing from registration response.")
+            }
             val session = AuthSession(
                 userName = user.optString("name"),
                 role = user.optString("role"),
@@ -146,7 +166,8 @@ class AgroApiClient(private val sessionStore: SessionStore) {
     suspend fun pullSync(): Result<SyncSnapshotResult> = withContext(Dispatchers.IO) {
         safeRun {
             val json = request("GET", "sync.php")
-            parseSnapshot(json.getJSONObject("snapshot"))
+            val snap = json.optJSONObject("snapshot") ?: throw ApiMessageException("Sync payload unavailable.")
+            parseSnapshot(snap)
         }
     }
 
@@ -156,16 +177,18 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         safeRun {
             val arr = JSONArray()
             operations.forEach { op ->
+                val payloadObj = runCatching { JSONObject(op.payloadJson) }.getOrElse { JSONObject() }
                 arr.put(JSONObject().apply {
                     put("client_ref", op.clientRef)
                     put("action", op.action)
-                    put("payload", JSONObject(op.payloadJson))
+                    put("payload", payloadObj)
                 })
             }
             val body = JSONObject().apply { put("operations", arr) }
             val json = request("POST", "sync.php", body.toString())
             val applied = json.optInt("applied", 0)
-            val snapshot = parseSnapshot(json.getJSONObject("snapshot"))
+            val snap = json.optJSONObject("snapshot") ?: throw ApiMessageException("Sync snapshot missing.")
+            val snapshot = parseSnapshot(snap)
             applied to snapshot
         }
     }
@@ -183,8 +206,9 @@ class AgroApiClient(private val sessionStore: SessionStore) {
     suspend fun getCustomerHisab(customerId: Int): Result<CustomerHisabDetail> = withContext(Dispatchers.IO) {
         safeRun {
             val json = request("GET", "customers.php?id=$customerId&include_ledger=1")
+            val custObj = json.optJSONObject("customer") ?: throw ApiMessageException("Customer not found.")
             CustomerHisabDetail(
-                customer = parseCustomer(json.getJSONObject("customer")),
+                customer = parseCustomer(custObj),
                 works = parseWorks(json.optJSONArray("works")),
                 payments = parsePayments(json.optJSONArray("payments")),
                 advances = parseAdvances(json.optJSONArray("advances"))
@@ -597,7 +621,8 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 put("save_upi_to_settings", saveUpiToSettings)
             }
             val json = request("POST", "payment_links.php", body.toString())
-            parsePaymentLink(json.getJSONObject("link"))
+            val linkObj = json.optJSONObject("link") ?: throw ApiMessageException("Payment link could not be generated.")
+            parsePaymentLink(linkObj)
         }
     }
 
@@ -644,7 +669,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 val dailyArr = json.optJSONArray("daily") ?: JSONArray()
                 val daily = buildList {
                     for (i in 0 until dailyArr.length()) {
-                        val d = dailyArr.getJSONObject(i)
+                        val d = dailyArr.optJSONObject(i) ?: continue
                         add(
                             ReportDailyRow(
                                 date = d.optString("date"),
@@ -661,7 +686,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 val monArr = json.optJSONArray("monthly") ?: JSONArray()
                 val monthly = buildList {
                     for (i in 0 until monArr.length()) {
-                        val m = monArr.getJSONObject(i)
+                        val m = monArr.optJSONObject(i) ?: continue
                         add(
                             ReportMonthlyRow(
                                 month = m.optString("month"),
@@ -679,7 +704,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 val wtArr = json.optJSONArray("work_types") ?: JSONArray()
                 val workTypes = buildList {
                     for (i in 0 until wtArr.length()) {
-                        val w = wtArr.getJSONObject(i)
+                        val w = wtArr.optJSONObject(i) ?: continue
                         add(
                             ReportWorkTypeRow(
                                 workSummary = w.optString("work_summary"),
@@ -710,6 +735,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
             val json = request("GET", "settings.php")
             val b = json.optJSONObject("business") ?: JSONObject()
             val s = json.optJSONObject("settings") ?: JSONObject()
+            val feeCfg = parseFeeSettings(s)
             TenantSettingsBundle(
                 business = parseBusiness(b),
                 upiId = s.optString("upi_id", ""),
@@ -718,8 +744,223 @@ class AgroApiClient(private val sessionStore: SessionStore) {
                 upiIncludeTr = s.optString("upi_include_tr", "0") == "1",
                 bighaToKatha = s.optString("land_bigha_to_katha", "20"),
                 kathaToDhur = s.optString("land_katha_to_dhur", "20"),
-                kathaToDecimal = s.optString("land_katha_to_decimal", "5")
+                kathaToDecimal = s.optString("land_katha_to_decimal", "5"),
+                feeReferral = feeCfg
             )
+        }
+    }
+
+    suspend fun fetchAppRelease(): Result<AppReleaseInfo> = withContext(Dispatchers.IO) {
+        safeRun {
+            val json = request("GET", "app_release.php")
+            parseAppRelease(json.optJSONObject("release"), json.optJSONObject("local_candidate"))
+        }
+    }
+
+    suspend fun publishLocalApk(versionName: String, versionCode: Int, releaseNotes: String): Result<AppReleaseInfo> =
+        withContext(Dispatchers.IO) {
+            safeRun {
+                val body = JSONObject().apply {
+                    put("action", "publish_local")
+                    put("version_name", versionName.trim())
+                    put("version_code", versionCode)
+                    put("release_notes", releaseNotes.trim())
+                }
+                val json = request("POST", "app_release.php", body.toString())
+                parseAppRelease(json.optJSONObject("release"), null)
+            }
+        }
+
+    suspend fun updateFeeReferralSettings(
+        minServiceFee: Double,
+        minReferralPayout: Double,
+        defaultCommissionType: String,
+        defaultCommissionValue: Double
+    ): Result<FeeReferralSettings> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "update_fees_referral")
+                put("min_service_fee", minServiceFee)
+                put("min_referral_payout", minReferralPayout)
+                put("default_referral_commission_type", defaultCommissionType)
+                put("default_referral_commission_value", defaultCommissionValue)
+            }
+            val json = request("POST", "settings.php", body.toString())
+            parseFeeSettings(json.optJSONObject("fee_referral"))
+        }
+    }
+
+    // ---- Referral Partners & Commissions CRUD ----
+
+    suspend fun fetchReferrals(statusFilter: String = ""): Result<ReferralBundle> = withContext(Dispatchers.IO) {
+        safeRun {
+            val query = if (statusFilter.isNotBlank()) "referrals.php?status=${enc(statusFilter)}" else "referrals.php"
+            val json = request("GET", query)
+            val sObj = json.optJSONObject("summary") ?: JSONObject()
+            ReferralBundle(
+                summary = ReferralSummary(
+                    activePartners = sObj.optInt("active_partners", 0),
+                    totalPartners = sObj.optInt("total_partners", 0),
+                    totalEarned = sObj.optDouble("total_earned", 0.0),
+                    totalPaid = sObj.optDouble("total_paid", 0.0),
+                    totalPending = sObj.optDouble("total_pending", 0.0),
+                    minServiceFee = sObj.optDouble("min_service_fee", 0.0),
+                    minReferralPayout = sObj.optDouble("min_referral_payout", 0.0)
+                ),
+                feeSettings = parseFeeSettings(json.optJSONObject("fee_settings")),
+                partners = parseReferralPartners(json.optJSONArray("partners")),
+                commissions = parseReferralCommissions(json.optJSONArray("commissions"))
+            )
+        }
+    }
+
+    suspend fun createReferralPartner(
+        name: String,
+        phone: String,
+        code: String,
+        type: String,
+        rate: Double,
+        notes: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "create_partner")
+                put("name", name.trim())
+                put("phone", phone.trim())
+                put("referral_code", code.trim().uppercase())
+                put("commission_type", type)
+                put("commission_rate", rate)
+                put("notes", notes.trim())
+            }
+            request("POST", "referrals.php", body.toString()).optInt("id", 0)
+        }
+    }
+
+    suspend fun updateReferralPartner(
+        id: Int,
+        name: String,
+        phone: String,
+        code: String,
+        type: String,
+        rate: Double,
+        notes: String,
+        isActive: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "update_partner")
+                put("id", id)
+                put("name", name.trim())
+                put("phone", phone.trim())
+                put("referral_code", code.trim().uppercase())
+                put("commission_type", type)
+                put("commission_rate", rate)
+                put("notes", notes.trim())
+                put("is_active", if (isActive) 1 else 0)
+            }
+            request("POST", "referrals.php", body.toString())
+            Unit
+        }
+    }
+
+    suspend fun deleteReferralPartner(id: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "delete_partner")
+                put("id", id)
+            }
+            request("POST", "referrals.php", body.toString())
+            Unit
+        }
+    }
+
+    suspend fun createReferralCommission(
+        partnerId: Int,
+        customerId: Int?,
+        date: String,
+        baseAmount: Double,
+        rate: Double,
+        amountOverride: Double?,
+        note: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "create_commission")
+                put("partner_id", partnerId)
+                if (customerId != null && customerId > 0) put("customer_id", customerId)
+                put("commission_date", date)
+                put("base_amount", baseAmount)
+                put("commission_rate", rate)
+                if (amountOverride != null && amountOverride > 0.0) put("commission_amount", amountOverride)
+                put("note", note.trim())
+            }
+            request("POST", "referrals.php", body.toString()).optInt("id", 0)
+        }
+    }
+
+    suspend fun updateReferralCommission(
+        id: Int,
+        partnerId: Int,
+        date: String,
+        baseAmount: Double,
+        rate: Double,
+        amountOverride: Double?,
+        note: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "update_commission")
+                put("id", id)
+                put("partner_id", partnerId)
+                put("commission_date", date)
+                put("base_amount", baseAmount)
+                put("commission_rate", rate)
+                if (amountOverride != null && amountOverride > 0.0) put("commission_amount", amountOverride)
+                put("note", note.trim())
+            }
+            request("POST", "referrals.php", body.toString())
+            Unit
+        }
+    }
+
+    suspend fun markReferralCommissionPaid(id: Int, paidDate: String, mode: String, note: String = ""): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            safeRun {
+                val body = JSONObject().apply {
+                    put("action", "mark_paid")
+                    put("id", id)
+                    put("paid_date", paidDate)
+                    put("payment_mode", mode)
+                    put("note", note.trim())
+                }
+                request("POST", "referrals.php", body.toString())
+                Unit
+            }
+        }
+
+    suspend fun settleReferralPartner(partnerId: Int, paidDate: String, mode: String, note: String = ""): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            safeRun {
+                val body = JSONObject().apply {
+                    put("action", "settle_partner")
+                    put("partner_id", partnerId)
+                    put("paid_date", paidDate)
+                    put("payment_mode", mode)
+                    put("note", note.trim())
+                }
+                request("POST", "referrals.php", body.toString())
+                Unit
+            }
+        }
+
+    suspend fun deleteReferralCommission(id: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        safeRun {
+            val body = JSONObject().apply {
+                put("action", "delete_commission")
+                put("id", id)
+            }
+            request("POST", "referrals.php", body.toString())
+            Unit
         }
     }
 
@@ -831,8 +1072,113 @@ class AgroApiClient(private val sessionStore: SessionStore) {
             upiIncludeTr = settingsObj.optString("upi_include_tr", "0") == "1",
             bighaToKatha = settingsObj.optString("land_bigha_to_katha", "20"),
             kathaToDhur = settingsObj.optString("land_katha_to_dhur", "20"),
-            kathaToDecimal = settingsObj.optString("land_katha_to_decimal", "5")
+            kathaToDecimal = settingsObj.optString("land_katha_to_decimal", "5"),
+            feeReferral = parseFeeSettings(snap.optJSONObject("fee_referral") ?: settingsObj),
+            referralPartners = parseReferralPartners(snap.optJSONArray("referral_partners")),
+            referralCommissions = parseReferralCommissions(snap.optJSONArray("referral_commissions")),
+            appRelease = parseAppRelease(snap.optJSONObject("app_release"), null)
         )
+    }
+
+    private fun parseFeeSettings(obj: JSONObject?): FeeReferralSettings {
+        if (obj == null) return FeeReferralSettings()
+        val commType = obj.optString(
+            "default_commission_type",
+            obj.optString("default_referral_commission_type", "percent")
+        )
+        val commVal = if (obj.has("default_commission_value")) {
+            obj.optDouble("default_commission_value", 5.0)
+        } else {
+            obj.optString("default_referral_commission_value", "5").toDoubleOrNull() ?: 5.0
+        }
+        val minFee = if (obj.has("min_service_fee")) {
+            obj.optString("min_service_fee", "0").toDoubleOrNull() ?: obj.optDouble("min_service_fee", 0.0)
+        } else 0.0
+        val minPay = if (obj.has("min_referral_payout")) {
+            obj.optString("min_referral_payout", "0").toDoubleOrNull() ?: obj.optDouble("min_referral_payout", 0.0)
+        } else 0.0
+        return FeeReferralSettings(
+            minServiceFee = minFee,
+            minReferralPayout = minPay,
+            defaultCommissionType = commType,
+            defaultCommissionValue = commVal,
+            referredByCode = obj.optString("referred_by_code", "")
+        )
+    }
+
+    private fun parseAppRelease(obj: JSONObject?, localObj: JSONObject?): AppReleaseInfo {
+        val rel = obj ?: JSONObject()
+        val loc = localObj ?: JSONObject()
+        return AppReleaseInfo(
+            available = rel.optBoolean("available", false),
+            versionName = rel.optString("version_name", ""),
+            versionCode = rel.optInt("version_code", 10),
+            sizeHuman = rel.optString("size_human", ""),
+            sha256 = rel.optString("sha256", ""),
+            releaseNotes = rel.optString("release_notes", ""),
+            uploadedAt = rel.optString("uploaded_at", ""),
+            downloadCount = rel.optInt("download_count", 0),
+            publicUrl = rel.optString("public_url", ""),
+            downloadUrl = rel.optString("download_url", ""),
+            whatsappUrl = rel.optString("whatsapp_url", ""),
+            localCandidateAvailable = loc.optBoolean("available", false),
+            localCandidateVariant = loc.optString("variant", ""),
+            localCandidateSizeHuman = loc.optString("size_human", "")
+        )
+    }
+
+    private fun parseReferralPartners(arr: JSONArray?): List<ReferralPartnerItem> {
+        val list = arr ?: return emptyList()
+        return buildList {
+            for (i in 0 until list.length()) {
+                val p = list.optJSONObject(i) ?: continue
+                add(
+                    ReferralPartnerItem(
+                        id = p.optInt("id"),
+                        name = p.optString("name"),
+                        phone = p.optString("phone"),
+                        referralCode = p.optString("referral_code"),
+                        commissionType = p.optString("commission_type", "percent"),
+                        commissionRate = p.optDouble("commission_rate", 5.0),
+                        notes = p.optString("notes"),
+                        isActive = p.optInt("is_active", 1),
+                        referralCount = p.optInt("referral_count", 0),
+                        totalEarned = p.optDouble("total_earned", 0.0),
+                        paidAmount = p.optDouble("paid_amount", 0.0),
+                        pendingAmount = p.optDouble("pending_amount", 0.0)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseReferralCommissions(arr: JSONArray?): List<ReferralCommissionItem> {
+        val list = arr ?: return emptyList()
+        return buildList {
+            for (i in 0 until list.length()) {
+                val c = list.optJSONObject(i) ?: continue
+                add(
+                    ReferralCommissionItem(
+                        id = c.optInt("id"),
+                        partnerId = c.optInt("partner_id"),
+                        partnerName = c.optString("partner_name"),
+                        referralCode = c.optString("referral_code"),
+                        commissionType = c.optString("commission_type", "percent"),
+                        customerId = if (c.isNull("customer_id")) null else c.optInt("customer_id"),
+                        customerName = c.optString("customer_name"),
+                        commissionDate = c.optString("commission_date"),
+                        baseAmount = c.optDouble("base_amount", 0.0),
+                        minFeeApplied = c.optDouble("min_fee_applied", 0.0),
+                        commissionRate = c.optDouble("commission_rate", 0.0),
+                        commissionAmount = c.optDouble("commission_amount", 0.0),
+                        status = c.optString("status", "pending"),
+                        paidDate = c.optString("paid_date"),
+                        paymentMode = c.optString("payment_mode"),
+                        note = c.optString("note")
+                    )
+                )
+            }
+        }
     }
 
     private fun parseBusiness(b: JSONObject?): BusinessProfile {
@@ -852,7 +1198,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val wt = list.getJSONObject(i)
+                val wt = list.optJSONObject(i) ?: continue
                 add(
                     WorkTypeItem(
                         id = wt.optInt("id"),
@@ -870,7 +1216,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val r = list.getJSONObject(i)
+                val r = list.optJSONObject(i) ?: continue
                 add(
                     WorkRateItem(
                         id = r.optInt("id"),
@@ -904,7 +1250,8 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                add(parseCustomer(list.getJSONObject(i)))
+                val item = list.optJSONObject(i) ?: continue
+                add(parseCustomer(item))
             }
         }
     }
@@ -913,7 +1260,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val w = list.getJSONObject(i)
+                val w = list.optJSONObject(i) ?: continue
                 add(
                     WorkRecordItem(
                         id = w.optInt("id"),
@@ -947,7 +1294,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val e = list.getJSONObject(i)
+                val e = list.optJSONObject(i) ?: continue
                 add(
                     ExpenseItem(
                         id = e.optInt("id"),
@@ -976,7 +1323,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val p = list.getJSONObject(i)
+                val p = list.optJSONObject(i) ?: continue
                 add(
                     PaymentItem(
                         id = p.optInt("id"),
@@ -997,7 +1344,7 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                val a = list.getJSONObject(i)
+                val a = list.optJSONObject(i) ?: continue
                 add(
                     AdvanceItem(
                         id = a.optInt("id"),
@@ -1034,7 +1381,8 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         val list = arr ?: return emptyList()
         return buildList {
             for (i in 0 until list.length()) {
-                add(parsePaymentLink(list.getJSONObject(i)))
+                val item = list.optJSONObject(i) ?: continue
+                add(parsePaymentLink(item))
             }
         }
     }
@@ -1124,13 +1472,16 @@ class AgroApiClient(private val sessionStore: SessionStore) {
         }
 
         val candidates = ApiConfig.candidateBaseUrls
-        if (candidates.size <= 1) {
-            return candidates.firstOrNull().orEmpty().also { ApiConfig.activeBaseUrl = it }
+        if (candidates.isEmpty()) {
+            throw ApiMessageException("Service configuration unavailable.")
+        }
+        if (candidates.size == 1) {
+            return candidates.first().also { ApiConfig.activeBaseUrl = it }
         }
 
         val winner = AtomicReference<String?>(null)
         val latch = CountDownLatch(candidates.size)
-        val pool = Executors.newFixedThreadPool(candidates.size)
+        val pool = Executors.newFixedThreadPool(candidates.size.coerceAtLeast(1))
 
         try {
             candidates.forEach { candidate ->
