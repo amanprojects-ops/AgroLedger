@@ -131,6 +131,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <a href="register.php" class="fw-semibold text-success text-decoration-none d-block mt-1">
                 Register New SaaS Business <i class="bi bi-arrow-right"></i>
             </a>
+            <a href="app.php<?= $businessCode !== '' ? ('?code=' . rawurlencode($businessCode)) : '' ?>" class="btn btn-outline-success btn-sm w-100 mt-3">
+                <i class="bi bi-android2 me-1"></i>Download &amp; Install Android App (.apk)
+            </a>
         </div>
     </div>
 </div>
