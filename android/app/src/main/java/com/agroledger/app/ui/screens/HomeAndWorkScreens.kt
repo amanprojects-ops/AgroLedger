@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -287,7 +288,7 @@ fun HomeOverviewTab(
                 Text("No work records yet. Tap + Add Work to record field, trolley, or product entries.", color = Color.Gray)
             }
         } else {
-            items(works.take(10)) { w ->
+            itemsIndexed(works.take(10), key = { idx, w -> "${w.id}_home_$idx" }) { _, w ->
                 WorkSummaryCard(work = w, onEdit = null, onDelete = null, onQr = null)
             }
         }
@@ -300,6 +301,8 @@ fun WorkAndHistoryTab(
     customers: List<CustomerItem>,
     rates: List<WorkRateItem>,
     works: List<WorkRecordItem>,
+    minServiceFee: Double = 0.0,
+    referralPartners: List<com.agroledger.app.model.ReferralPartnerItem> = emptyList(),
     onSaveWork: (editId: Int?, payload: JSONObject, newCustomer: Triple<String, String, String>?) -> Unit,
     onDeleteWork: (Int) -> Unit,
     onRequestQrForWork: (WorkRecordItem) -> Unit
@@ -382,7 +385,7 @@ fun WorkAndHistoryTab(
                     Text("No matching work records.", color = Color.Gray, modifier = Modifier.padding(12.dp))
                 }
             } else {
-                items(filteredWorks, key = { it.id }) { w ->
+                itemsIndexed(filteredWorks, key = { idx, w -> "${w.id}_$idx" }) { _, w ->
                     WorkSummaryCard(
                         work = w,
                         onEdit = {
@@ -402,6 +405,8 @@ fun WorkAndHistoryTab(
             editing = editingWork,
             customers = customers,
             rates = rates,
+            minServiceFee = minServiceFee,
+            referralPartners = referralPartners,
             onDismiss = { showFormDialog = false },
             onSubmit = { editId, payload, inlineCust ->
                 onSaveWork(editId, payload, inlineCust)
@@ -501,6 +506,8 @@ private fun WorkEditorDialog(
     editing: WorkRecordItem?,
     customers: List<CustomerItem>,
     rates: List<WorkRateItem>,
+    minServiceFee: Double = 0.0,
+    referralPartners: List<com.agroledger.app.model.ReferralPartnerItem> = emptyList(),
     onDismiss: () -> Unit,
     onSubmit: (editId: Int?, payload: JSONObject, newCustomer: Triple<String, String, String>?) -> Unit
 ) {
@@ -554,10 +561,11 @@ private fun WorkEditorDialog(
         mutableStateOf(editing?.expectedAmount?.toString() ?: "")
     }
     var paidStr by remember { mutableStateOf(editing?.paidAmount?.toString() ?: "0") }
+    var selectedPartner by remember { mutableStateOf<com.agroledger.app.model.ReferralPartnerItem?>(null) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var validationAlert by remember { mutableStateOf<SweetAlertData?>(null) }
 
-    val computedExpected = if (category == WorkCategory.LAND) {
+    val rawExpected = if (category == WorkCategory.LAND) {
         val tk = SaharsaCalculator.toKatha(
             bighaStr.toDoubleOrNull() ?: 0.0,
             kathaStr.toDoubleOrNull() ?: 0.0,
@@ -569,8 +577,12 @@ private fun WorkEditorDialog(
         val r = unitRateStr.toDoubleOrNull() ?: 0.0
         kotlin.math.round(q * r * 100.0) / 100.0
     }
-    val finalExpected = expectedOverride.toDoubleOrNull() ?: computedExpected
-    val paidVal = paidStr.toDoubleOrNull() ?: 0.0
+    val safeRaw = if (rawExpected.isNaN() || rawExpected.isInfinite()) 0.0 else rawExpected
+    val computedExpected = if (minServiceFee > 0.0 && safeRaw > 0.0 && safeRaw < minServiceFee) minServiceFee else safeRaw
+    val finalExpected = (expectedOverride.toDoubleOrNull() ?: computedExpected).let {
+        if (it.isNaN() || it.isInfinite()) 0.0 else it
+    }
+    val paidVal = (paidStr.toDoubleOrNull() ?: 0.0).let { if (it.isNaN() || it.isInfinite()) 0.0 else it }
     val duePreview = kotlin.math.max(0.0, finalExpected - paidVal)
 
     AlertDialog(
@@ -835,6 +847,25 @@ private fun WorkEditorDialog(
                 }
 
                 Text("Due Balance: ${formatInr(duePreview)}", color = if (duePreview > 0) Color(0xFFDC2626) else AgroEmerald, fontWeight = FontWeight.SemiBold)
+                if (minServiceFee > 0.0 && computedExpected > safeRaw) {
+                    Text(
+                        "Minimum Service Fee (${formatInr(minServiceFee)}) applied.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AgroEmerald
+                    )
+                }
+
+                if (editing == null && referralPartners.any { it.isActive == 1 }) {
+                    AgroSelectorField(
+                        label = "Referral Partner (Optional Commission)",
+                        selectedText = selectedPartner?.let { "${it.name} (${it.commissionRate}${if (it.commissionType == "percent") "%" else "₹"})" } ?: "Direct Work (None)",
+                        items = referralPartners.filter { it.isActive == 1 },
+                        itemLabel = { it.name },
+                        itemSubLabel = { "${it.referralCode} · ${it.commissionRate}${if (it.commissionType == "percent") "%" else " ₹"}" },
+                        onSelected = { selectedPartner = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = note,
@@ -870,23 +901,28 @@ private fun WorkEditorDialog(
                     return@Button
                 }
 
+                val rateItem = selectedRate
                 val payload = JSONObject().apply {
                     if (cust != null && inlineTriple == null) put("customer_id", cust.id)
                     put("work_category", category.key)
-                    if (selectedRate != null && selectedRate?.category.equals(category.key, true)) {
-                        put("work_rate_id", selectedRate!!.id)
+                    if (rateItem != null && rateItem.category.equals(category.key, true)) {
+                        put("work_rate_id", rateItem.id)
                     }
                     put("work_date", workDate.trim())
                     put("plot_label", plotLabel.trim())
                     put("paid_amount", paidVal)
                     put("expected_amount", finalExpected)
+                    if (minServiceFee > 0.0) {
+                        put("apply_min_fee", true)
+                    }
+                    selectedPartner?.let { put("referral_partner_id", it.id) }
                     put("note", note.trim())
                     if (category == WorkCategory.LAND) {
                         put("bigha", bighaStr.toDoubleOrNull() ?: 0.0)
                         put("katha", kathaStr.toDoubleOrNull() ?: 0.0)
                         put("dhur", dhurStr.toDoubleOrNull() ?: 0.0)
                         put("rate_per_katha", landRateStr.toDoubleOrNull() ?: 0.0)
-                        selectedRate?.let { put("work_summary", "${it.machine} · ${it.workType}") }
+                        rateItem?.let { put("work_summary", "${it.machine} · ${it.workType}") }
                     } else {
                         put("item_name", itemName.trim())
                         put("quantity", qtyStr.toDoubleOrNull() ?: 1.0)
