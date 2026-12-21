@@ -156,6 +156,34 @@ if ($method === 'POST') {
         json_response(['status' => 'ok']);
     }
 
+    if ($action === 'update_units') {
+        settings_save_map($pdo, $businessId, [
+            'land_bigha_to_katha' => (string) max(1, (int) ($input['land_bigha_to_katha'] ?? 20)),
+            'land_katha_to_dhur' => (string) max(1, (int) ($input['land_katha_to_dhur'] ?? 20)),
+            'land_katha_to_decimal' => (string) max(1, (float) ($input['land_katha_to_decimal'] ?? 5)),
+        ]);
+        json_response(['status' => 'ok']);
+    }
+
+    if ($action === 'change_password') {
+        $newPass = (string) ($input['new_password'] ?? '');
+        $confirm = (string) ($input['confirm_password'] ?? $newPass);
+        if ($newPass !== $confirm) {
+            json_response(['status' => 'error', 'message' => 'New password and confirm password do not match.'], 422);
+        }
+        $res = settings_change_password(
+            $pdo,
+            $businessId,
+            $userId,
+            (string) ($input['current_password'] ?? ''),
+            $newPass
+        );
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        json_response(['status' => 'ok']);
+    }
+
     if ($action === 'update_upi') {
         require_once dirname(__DIR__, 2) . '/includes/services/payment_link_service.php';
         $upiId = trim((string) ($input['upi_id'] ?? ''));
