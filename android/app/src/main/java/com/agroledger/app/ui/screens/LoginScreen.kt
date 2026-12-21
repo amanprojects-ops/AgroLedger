@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -45,6 +44,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.agroledger.app.data.AgroApiClient
 import com.agroledger.app.model.AuthSession
+import com.agroledger.app.ui.components.AgroBrandLogo
+import com.agroledger.app.ui.components.AgroLoaderDialog
 import com.agroledger.app.ui.components.AgroSweetAlertDialog
 import com.agroledger.app.ui.components.SweetAlertData
 import com.agroledger.app.ui.components.SweetAlertType
@@ -76,6 +77,7 @@ fun LoginScreen(
     var regPhone by remember { mutableStateOf("") }
     var regDistrict by remember { mutableStateOf("Saharsa, Bihar") }
     var regWorkspaceCode by remember { mutableStateOf("") }
+    var regReferralCode by remember { mutableStateOf("") }
     var regPassword by remember { mutableStateOf("") }
     var regConfirm by remember { mutableStateOf("") }
 
@@ -101,14 +103,9 @@ fun LoginScreen(
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = AgroEmerald,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    AgroBrandLogo(size = 44.dp)
                     Column {
                         Text(
                             text = "AgroLedger",
@@ -260,6 +257,16 @@ fun LoginScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    OutlinedTextField(
+                        value = regReferralCode,
+                        onValueChange = { regReferralCode = it.uppercase() },
+                        label = { Text("Referral Code (Optional)") },
+                        placeholder = { Text("e.g. REF-AGENT-101") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = regPassword,
@@ -306,7 +313,8 @@ fun LoginScreen(
                                     phone = regPhone,
                                     district = regDistrict,
                                     password = regPassword,
-                                    businessCode = regWorkspaceCode
+                                    businessCode = regWorkspaceCode,
+                                    referralCode = regReferralCode
                                 )
                                 loading = false
                                 res.onSuccess(onLoginSuccess).onFailure {
@@ -335,4 +343,9 @@ fun LoginScreen(
     sweetAlert?.let { alert ->
         AgroSweetAlertDialog(data = alert, onDismiss = { sweetAlert = null })
     }
+
+    AgroLoaderDialog(
+        visible = loading,
+        message = if (isRegisterMode) "Creating business workspace..." else "Signing in to AgroLedger..."
+    )
 }
