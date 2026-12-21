@@ -199,6 +199,16 @@ if ($method === 'POST') {
         ]);
         json_response(['status' => 'ok']);
     }
+
+    if ($action === 'update_fees_referral') {
+        require_once dirname(__DIR__, 2) . '/includes/services/referral_service.php';
+        $res = referral_save_fee_settings($pdo, $businessId, $input);
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'api_fee_referral_updated', 'Fee & referral rules updated');
+        json_response(['status' => 'ok', 'fee_referral' => referral_fee_settings($pdo, $businessId)]);
+    }
 }
 
 json_response(['status' => 'error', 'message' => 'Method Not Allowed'], 405);
