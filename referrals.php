@@ -12,12 +12,19 @@ require_once __DIR__ . '/includes/services/customer_service.php';
 require_once __DIR__ . '/includes/services/referral_service.php';
 require_once __DIR__ . '/includes/services/app_release_service.php';
 require_once __DIR__ . '/includes/services/settings_service.php';
+require_once __DIR__ . '/includes/services/feature_service.php';
 
 $pdo = agro_page_bootstrap();
 $business = current_business();
 $businessId = (int) $business['id'];
 $authUser = auth_user();
 $userId = $authUser && !empty($authUser['id']) ? (int) $authUser['id'] : null;
+
+if ($pdo !== null && !tenant_has_feature($pdo, $businessId, 'referrals_fees')) {
+    flash_set('warning', 'Referrals & Minimum Fee सुविधा आपके plan या Platform Admin द्वारा बंद है।');
+    header('Location: index.php');
+    exit;
+}
 
 $pageTitle = 'Referrals & Minimum Fee';
 $activePage = 'referrals';
