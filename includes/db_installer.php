@@ -254,6 +254,85 @@ function agro_ensure_schema_upgrades(PDO $pdo): void
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
     }
+
+    if (!agro_table_exists($pdo, 'platform_admins')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `platform_admins` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `name` VARCHAR(120) NOT NULL,
+              `username` VARCHAR(80) NOT NULL,
+              `email` VARCHAR(150) DEFAULT NULL,
+              `password_hash` VARCHAR(255) NOT NULL,
+              `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `last_login_at` DATETIME DEFAULT NULL,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uk_platform_admins_username` (`username`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    if (!agro_table_exists($pdo, 'subscription_plans')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `subscription_plans` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `plan_code` VARCHAR(40) NOT NULL,
+              `name` VARCHAR(100) NOT NULL,
+              `price_monthly` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `price_yearly` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `billing_cycle` ENUM('monthly', 'yearly', 'lifetime') NOT NULL DEFAULT 'monthly',
+              `duration_days` INT NOT NULL DEFAULT 30,
+              `max_customers` INT NOT NULL DEFAULT 0,
+              `max_users` INT NOT NULL DEFAULT 5,
+              `features_json` TEXT DEFAULT NULL,
+              `description` VARCHAR(255) DEFAULT NULL,
+              `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uk_subscription_plans_code` (`plan_code`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    if (!agro_table_exists($pdo, 'tenant_subscriptions') && agro_table_exists($pdo, 'businesses')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `tenant_subscriptions` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `business_id` BIGINT UNSIGNED NOT NULL,
+              `plan_id` BIGINT UNSIGNED DEFAULT NULL,
+              `plan_code` VARCHAR(40) NOT NULL DEFAULT 'starter',
+              `plan_name` VARCHAR(100) NOT NULL DEFAULT 'Starter',
+              `amount_paid` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `billing_cycle` ENUM('monthly', 'yearly', 'lifetime') NOT NULL DEFAULT 'monthly',
+              `starts_at` DATE NOT NULL,
+              `ends_at` DATE NOT NULL,
+              `status` ENUM('active', 'trial', 'expired', 'cancelled') NOT NULL DEFAULT 'active',
+              `payment_gateway` VARCHAR(60) DEFAULT NULL,
+              `gateway_txn_id` VARCHAR(120) DEFAULT NULL,
+              `notes` VARCHAR(255) DEFAULT NULL,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_tenant_subs_business_status` (`business_id`, `status`),
+              CONSTRAINT `fk_tenant_subs_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_tenant_subs_plan` FOREIGN KEY (`plan_id`) REFERENCES `subscription_plans` (`id`) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    if (!agro_table_exists($pdo, 'platform_settings')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `platform_settings` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `setting_key` VARCHAR(100) NOT NULL,
+              `setting_value` TEXT DEFAULT NULL,
+              `is_secret` TINYINT(1) NOT NULL DEFAULT 0,
+              `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uk_platform_settings_key` (`setting_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
 }
 
 /**
