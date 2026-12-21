@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/services/settings_service.php';
 
 if (auth_check()) {
     header('Location: index.php');
@@ -23,6 +24,7 @@ $form = [
     'district' => trim((string) ($_POST['district'] ?? 'Saharsa, Bihar')),
     'business_code' => strtoupper(trim((string) ($_POST['business_code'] ?? ''))),
 ];
+$referralCode = strtoupper(trim((string) ($_POST['referral_code'] ?? ($_GET['ref'] ?? ''))));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
@@ -37,6 +39,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $res = auth_register_business($pdo, array_merge($form, ['password' => $password]));
             if ($res['ok']) {
+                if ($referralCode !== '' && !empty($res['user']['business_id'])) {
+                    settings_save_map($pdo, (int) $res['user']['business_id'], ['referred_by_code' => $referralCode]);
+                }
                 $code = $res['user']['business_code'] ?? '';
                 flash_set('success', "Business registered! आपका Workspace Code है: {$code}");
                 header('Location: index.php');
@@ -110,6 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label for="regCode" class="form-label small fw-semibold">Workspace Code (Optional)</label>
                     <input type="text" id="regCode" name="business_code" class="form-control text-uppercase" value="<?= e($form['business_code']) ?>" placeholder="Auto-generated if blank">
                 </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="regReferralCode" class="form-label small fw-semibold">Referral Code (Optional)</label>
+                <input type="text" id="regReferralCode" name="referral_code" class="form-control text-uppercase" value="<?= e($referralCode) ?>" placeholder="जैसे: REF-AGENT-101">
             </div>
 
             <div class="row g-2 mb-4">
