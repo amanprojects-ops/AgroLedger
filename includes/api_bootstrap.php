@@ -16,6 +16,8 @@ require_once __DIR__ . '/auth.php';
  */
 function api_require_auth(): array
 {
+    api_require_client_secret();
+
     $pdo = agro_db();
     if ($pdo === null) {
         json_response(['status' => 'error', 'message' => 'Database unavailable'], 503);
@@ -43,6 +45,7 @@ function api_require_web_or_bearer_auth(): array
 
     $bearer = api_authenticate_bearer($pdo);
     if ($bearer !== null) {
+        api_require_client_secret();
         return ['pdo' => $pdo, 'auth' => $bearer];
     }
 
