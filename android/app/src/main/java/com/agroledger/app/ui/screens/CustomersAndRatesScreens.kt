@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +56,7 @@ import com.agroledger.app.model.WorkCategory
 import com.agroledger.app.model.WorkRateItem
 import com.agroledger.app.model.WorkTypeItem
 import com.agroledger.app.ui.components.AgroConfirmDialog
+import com.agroledger.app.ui.components.AgroInlineLoader
 import com.agroledger.app.ui.components.AgroSelectorField
 import com.agroledger.app.ui.components.AgroSweetAlertDialog
 import com.agroledger.app.ui.components.SweetAlertData
@@ -118,7 +120,7 @@ fun CustomersTab(
                     Text("No customers found.", color = Color.Gray, modifier = Modifier.padding(12.dp))
                 }
             } else {
-                items(filtered, key = { it.id }) { c ->
+                itemsIndexed(filtered, key = { idx, c -> "${c.id}_$idx" }) { _, c ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
@@ -328,7 +330,7 @@ private fun CustomerHisabDialog(
                 }
                 val d = detail
                 if (d == null && loadError == null) {
-                    Text("Loading full ledger...", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    AgroInlineLoader("Loading full ledger...")
                 } else if (loadError != null) {
                     Text("Offline summary shown (${loadError})", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                 } else if (d != null) {
@@ -423,7 +425,7 @@ fun RatesAndServicesTab(
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filteredRates, key = { it.id }) { r ->
+                itemsIndexed(filteredRates, key = { idx, r -> "${r.id}_$idx" }) { _, r ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -464,7 +466,7 @@ fun RatesAndServicesTab(
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(workTypes, key = { it.id }) { wt ->
+                itemsIndexed(workTypes, key = { idx, wt -> "${wt.id}_$idx" }) { _, wt ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
