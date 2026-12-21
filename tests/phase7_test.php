@@ -91,4 +91,12 @@ $snap = sync_pull_snapshot($pdo, $b1);
 assert_p7(count($snap['works']) === 1 && count($snap['expenses']) === 1 && count($snap['due_list']) === 1, 'Sync pull snapshot contains synced work, expense, and due list');
 assert_p7($snap['due_list'][0]['due_amount'] === 300.0, 'Due amount ₹300 synced accurately');
 
+// 4. Hidden API client secret verification
+$configuredSecret = agro_api_secret();
+if ($configuredSecret !== '') {
+    assert_p7(api_verify_client_secret($configuredSecret) === true, 'Configured API client secret validates cleanly');
+    assert_p7(api_verify_client_secret('wrong-secret') === false, 'Wrong API client secret is rejected');
+    assert_p7(api_verify_client_secret('') === false, 'Missing API client secret is rejected');
+}
+
 echo 'All AgroLedger Phase 7 Android integration & sync tests passed.' . PHP_EOL;
