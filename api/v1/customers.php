@@ -19,7 +19,15 @@ if ($method === 'GET') {
         if ($row === null) {
             json_response(['status' => 'error', 'message' => 'Customer not found'], 404);
         }
-        json_response(['status' => 'ok', 'customer' => $row]);
+        $payload = ['status' => 'ok', 'customer' => $row];
+        if (!empty($_GET['include_ledger'])) {
+            require_once dirname(__DIR__, 2) . '/includes/services/work_service.php';
+            require_once dirname(__DIR__, 2) . '/includes/services/payment_service.php';
+            $payload['works'] = work_list($pdo, $businessId, ['customer_id' => $id]);
+            $payload['payments'] = payment_list($pdo, $businessId, ['customer_id' => $id]);
+            $payload['advances'] = advance_list($pdo, $businessId, $id);
+        }
+        json_response($payload);
     }
     $search = trim((string) ($_GET['q'] ?? ''));
     json_response(['status' => 'ok', 'customers' => customer_list_with_hisab($pdo, $businessId, $search)]);
