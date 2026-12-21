@@ -34,9 +34,27 @@ function auth_check(): bool
 function agro_page_bootstrap(): ?PDO
 {
     $pdo = agro_db();
-    if ($pdo !== null && !auth_check()) {
-        header('Location: login.php');
-        exit;
+    if ($pdo !== null) {
+        $u = auth_user();
+        if ($u === null) {
+            header('Location: login.php');
+            exit;
+        }
+        $bizId = (int) ($u['business_id'] ?? 0);
+        if ($bizId > 0) {
+            try {
+                $st = $pdo->prepare('SELECT status FROM businesses WHERE id = ? LIMIT 1');
+                $st->execute([$bizId]);
+                $bizStatus = $st->fetchColumn();
+                if ($bizStatus === false || $bizStatus === 'suspended') {
+                    auth_logout();
+                    header('Location: login.php');
+                    exit;
+                }
+            } catch (Throwable $e) {
+                // Keep session when table lookup isn't applicable
+            }
+        }
     }
     return $pdo;
 }
@@ -142,10 +160,10 @@ function generate_business_code(PDO $pdo, string $businessName): string
 /**
  * Register a new Multi-Business SaaS tenant, owner account, and Saharsa Rate Master.
  *
- * @param array{business_name?:string,owner_name?:string,phone?:string,district?:string,password?:string,business_code?:string} $input
+ * @param array{business_name?:string,owner_name?:string,phone?:string,district?:string,password?:string,business_code?:string,plan_tier?:string,status?:string} $input
  * @return array{ok:bool,error:?string,user:?array<string,mixed>}
  */
-function auth_register_business(PDO $pdo, array $input): array
+function auth_register_business(PDO $pdo, array $input, bool $establishSession = true): array
 {
     $businessName = trim((string) ($input['business_name'] ?? ''));
     $ownerName = trim((string) ($input['owner_name'] ?? ''));
@@ -175,10 +193,19 @@ function auth_register_business(PDO $pdo, array $input): array
     try {
         $pdo->beginTransaction();
 
+        $planTier = strtolower(trim((string) ($input['plan_tier'] ?? 'trial')));
+        if (!in_array($planTier, ['starter', 'pro', 'enterprise'], true)) {
+            $planTier = 'starter';
+        }
+        $bizStatus = strtolower(trim((string) ($input['status'] ?? 'active')));
+        if (!in_array($bizStatus, ['active', 'suspended', 'trial'], true)) {
+            $bizStatus = 'active';
+        }
+
         $bizInsert = $pdo->prepare(
             'INSERT INTO businesses (business_code, name, owner_name, phone, district, plan_tier, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
-        $bizInsert->execute([$businessCode, $businessName, $ownerName, $phone, $district ?: 'Saharsa, Bihar', 'trial', 'active']);
+        $bizInsert->execute([$businessCode, $businessName, $ownerName, $phone, $district ?: 'Saharsa, Bihar', $planTier, $bizStatus]);
         $businessId = (int) $pdo->lastInsertId();
 
         $userInsert = $pdo->prepare(
@@ -219,7 +246,7 @@ function auth_register_business(PDO $pdo, array $input): array
             'business_code' => $businessCode,
             'name' => $businessName,
             'district' => $district ?: 'Saharsa, Bihar',
-            'plan_tier' => 'trial',
+            'plan_tier' => $planTier,
         ];
         $userRow = [
             'id' => $userId,
@@ -229,7 +256,22 @@ function auth_register_business(PDO $pdo, array $input): array
         ];
 
         record_audit_log($pdo, $businessId, $userId, 'business_registered', "New SaaS tenant: {$businessCode}");
-        $sessionUser = auth_establish_session($userRow, $businessRow);
+        if ($establishSession) {
+            $sessionUser = auth_establish_session($userRow, $businessRow);
+        } else {
+            $sessionUser = [
+                'id' => $userId,
+                'business_id' => $businessId,
+                'name' => $ownerName,
+                'phone' => $phone,
+                'role' => 'owner',
+                'business_code' => $businessCode,
+                'business_name' => $businessName,
+                'district' => $district ?: 'Saharsa, Bihar',
+                'plan' => ucfirst((string) ($businessRow['plan_tier'] ?? 'starter')) . ' SaaS',
+                'demo_mode' => false,
+            ];
+        }
 
         return ['ok' => true, 'error' => null, 'user' => $sessionUser];
     } catch (Throwable $e) {
