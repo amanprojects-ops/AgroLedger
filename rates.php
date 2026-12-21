@@ -37,6 +37,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
             (string) ($_POST['category'] ?? 'land')
         );
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नया Work / Machine Type जोड़ा गया।' : (string) $res['error']);
+    } elseif ($action === 'update_type') {
+        $res = rate_update_work_type(
+            $pdo,
+            $businessId,
+            (int) ($_POST['type_id'] ?? 0),
+            (string) ($_POST['machine_name'] ?? ''),
+            (string) ($_POST['description'] ?? ''),
+            (string) ($_POST['category'] ?? 'land'),
+            isset($_POST['is_active']) ? 1 : 0
+        );
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Work / Machine Type अपडेट किया गया।' : (string) $res['error']);
+    } elseif ($action === 'delete_type') {
+        $res = rate_delete_work_type($pdo, $businessId, (int) ($_POST['type_id'] ?? 0));
+        $msg = $res['ok']
+            ? ($res['archived'] ? 'काम के रिकॉर्ड जुड़े होने के कारण यह Group archive किया गया।' : 'Work / Machine Type हटाया गया।')
+            : (string) $res['error'];
+        flash_set($res['ok'] ? 'success' : 'danger', $msg);
     } elseif ($action === 'add_rate') {
         $res = rate_create(
             $pdo,
@@ -251,6 +268,69 @@ require __DIR__ . '/includes/layout_header.php';
                             </td>
                         </tr>
                     <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="agro-card p-3 p-md-4 mb-3">
+            <h2 class="h6 fw-bold mb-3">Work &amp; Service Groups (Edit / Delete)</h2>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Group / Machine</th>
+                        <th>Category</th>
+                        <th>Description</th>
+                        <th>Active</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($workTypes)): ?>
+                        <tr><td colspan="5" class="text-center text-muted py-3">MySQL connect होने पर यहाँ Work Groups दिखेंगे।</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($workTypes as $wt): ?>
+                            <?php $wtCat = (string) ($wt['category'] ?? 'land'); ?>
+                            <tr>
+                                <td>
+                                    <form method="post" action="rates.php" id="wtForm<?= (int) $wt['id'] ?>">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="update_type">
+                                        <input type="hidden" name="type_id" value="<?= (int) $wt['id'] ?>">
+                                        <input type="text" name="machine_name" value="<?= e((string) $wt['machine_name']) ?>" class="form-control form-control-sm" required>
+                                    </form>
+                                </td>
+                                <td>
+                                    <select name="category" class="form-select form-select-sm" form="wtForm<?= (int) $wt['id'] ?>">
+                                        <?php foreach ($categories as $catKey => $catMeta): ?>
+                                            <option value="<?= e($catKey) ?>" <?= $wtCat === $catKey ? 'selected' : '' ?>><?= e($catMeta['short']) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" name="description" value="<?= e((string) ($wt['description'] ?? '')) ?>" class="form-control form-control-sm" form="wtForm<?= (int) $wt['id'] ?>" placeholder="Description">
+                                </td>
+                                <td>
+                                    <input type="checkbox" name="is_active" class="form-check-input" form="wtForm<?= (int) $wt['id'] ?>" <?= !empty($wt['is_active']) ? 'checked' : '' ?>>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button type="submit" form="wtForm<?= (int) $wt['id'] ?>" class="btn btn-outline-success btn-sm py-0 px-2" title="Save Group"><i class="bi bi-check2"></i></button>
+                                    <form method="post"
+                                          action="rates.php"
+                                          class="d-inline"
+                                          data-swal-title="Delete Work Type Group?"
+                                          data-swal-confirm="क्या आप इस Machine / Service Group को हटाना चाहते हैं?"
+                                          data-swal-confirm-btn="हाँ, हटाएं">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="delete_type">
+                                        <input type="hidden" name="type_id" value="<?= (int) $wt['id'] ?>">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete Group"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                     </tbody>
                 </table>
             </div>
