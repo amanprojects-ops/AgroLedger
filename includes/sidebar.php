@@ -5,10 +5,29 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/services/feature_service.php';
+
 $navItems = agro_nav_items();
 $business = current_business();
+$featureFlags = (isset($pdo) && $pdo instanceof PDO && !empty($business['id']))
+    ? tenant_effective_features($pdo, (int) $business['id'])
+    : [];
 
-$renderSidebarContent = static function () use ($navItems, $activePage, $business): void {
+$navFeatureMap = [
+    'work' => 'work_khata',
+    'work_history' => 'work_khata',
+    'referrals' => 'referrals_fees',
+    'reports' => 'reports_export',
+];
+if (!empty($featureFlags)) {
+    $navItems = array_values(array_filter($navItems, static function (array $item) use ($featureFlags, $navFeatureMap): bool {
+        $fKey = $navFeatureMap[$item['key']] ?? null;
+        return $fKey === null || !empty($featureFlags[$fKey]);
+    }));
+}
+$showApkPortal = empty($featureFlags) || !empty($featureFlags['apk_distribution']);
+
+$renderSidebarContent = static function () use ($navItems, $activePage, $business, $showApkPortal): void {
     ?>
     <div class="agro-brand">
         <?= agro_logo_img() ?>
@@ -42,10 +61,12 @@ $renderSidebarContent = static function () use ($navItems, $activePage, $busines
     </nav>
 
     <div class="agro-sidebar-footer d-flex flex-column gap-2">
-        <a href="app.php?code=<?= rawurlencode((string) $business['code']) ?>" target="_blank" class="btn btn-sm btn-success-subtle text-success border border-success-subtle w-100 text-start d-flex align-items-center justify-content-between">
-            <span><i class="bi bi-android2 me-1"></i>Android App (.apk)</span>
-            <i class="bi bi-download small"></i>
-        </a>
+        <?php if ($showApkPortal): ?>
+            <a href="app.php?code=<?= rawurlencode((string) $business['code']) ?>" target="_blank" class="btn btn-sm btn-success-subtle text-success border border-success-subtle w-100 text-start d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-android2 me-1"></i>Android App (.apk)</span>
+                <i class="bi bi-download small"></i>
+            </a>
+        <?php endif; ?>
         <a href="api/v1/health.php" target="_blank" class="btn btn-sm btn-light border w-100 text-start d-flex align-items-center justify-content-between">
             <span><i class="bi bi-braces me-1 text-success"></i>REST API Health</span>
             <i class="bi bi-box-arrow-up-right small text-muted"></i>
