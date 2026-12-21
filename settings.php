@@ -11,6 +11,8 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/services/settings_service.php';
 require_once __DIR__ . '/includes/services/customer_service.php';
 require_once __DIR__ . '/includes/services/payment_link_service.php';
+require_once __DIR__ . '/includes/services/referral_service.php';
+require_once __DIR__ . '/includes/services/app_release_service.php';
 
 $pdo = agro_page_bootstrap();
 $business = current_business();
@@ -90,6 +92,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
             ]);
             flash_set('success', 'UPI Payment Link और QR सेटिंग्स सहेजी गईं।');
         }
+    } elseif ($action === 'update_fees_referral') {
+        $res = referral_save_fee_settings($pdo, $businessId, $_POST);
+        if ($res['ok']) {
+            record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'fee_referral_updated', 'Fee & referral rules saved from settings');
+        }
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Minimum Fee और Referral Commission सेटिंग्स सहेजी गईं।' : (string) $res['error']);
+    } elseif ($action === 'upload_apk') {
+        $file = $_FILES['apk_file'] ?? null;
+        if (!is_array($file)) {
+            flash_set('danger', 'कृपया एक मान्य .apk फ़ाइल चुनें।');
+        } else {
+            $res = app_release_upload_apk(
+                $file,
+                (string) ($_POST['version_name'] ?? agro_version()),
+                max(1, (int) ($_POST['version_code'] ?? 10)),
+                (string) ($_POST['release_notes'] ?? '')
+            );
+            if ($res['ok']) {
+                record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'apk_uploaded', (string) ($res['release']['filename'] ?? 'apk'));
+            }
+            flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नया Android .apk सफलतापूर्वक Upload और Publish हो गया!' : (string) $res['error']);
+        }
+    } elseif ($action === 'publish_local_apk') {
+        $res = app_release_publish_local_build(
+            (string) ($_POST['version_name'] ?? agro_version()),
+            max(1, (int) ($_POST['version_code'] ?? 10)),
+            (string) ($_POST['release_notes'] ?? '')
+        );
+        if ($res['ok']) {
+            record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'apk_published_local', (string) ($res['release']['filename'] ?? 'apk'));
+        }
+        flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'नवीनतम Build से .apk सफलतापूर्वक Publish हो गया!' : (string) $res['error']);
+    } elseif ($action === 'delete_apk') {
+        app_release_delete();
+        record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'apk_deleted', 'Published APK removed');
+        flash_set('success', 'Published APK फ़ाइल हटा दी गई।');
     } elseif ($action === 'change_password') {
         if ($userId <= 0) {
             flash_set('danger', 'Password बदलने के लिए real MySQL user से login होना जरूरी है।');
@@ -225,6 +263,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
 
 $profile = $pdo !== null ? settings_get_business_profile($pdo, $businessId) : null;
 $settingsMap = $pdo !== null ? settings_get_map($pdo, $businessId) : [];
+$feeReferral = $pdo !== null ? referral_fee_settings($pdo, $businessId) : [
+    'min_service_fee' => 0.0,
+    'min_referral_payout' => 0.0,
+    'default_commission_type' => 'percent',
+    'default_commission_value' => 5.0,
+];
+$appRelease = app_release_get_current();
+$localApkCandidate = app_release_local_build_candidate();
+$bizCodeStr = (string) ($profile['business_code'] ?? $business['code']);
+$bizNameStr = (string) ($profile['name'] ?? $business['name']);
+$publicAppUrl = app_release_public_url($bizCodeStr, '', (string) ($settingsMap['public_base_url'] ?? ''));
+$directApkUrl = app_release_direct_apk_url($bizCodeStr, (string) ($settingsMap['public_base_url'] ?? ''));
+$waApkUrl = app_release_whatsapp_url($bizNameStr, $bizCodeStr, $publicAppUrl, (string) ($appRelease['version_name'] ?? agro_version()));
 $backups = settings_list_backups($businessId);
 
 $totalBackupBytes = 0;
@@ -337,9 +388,141 @@ require __DIR__ . '/includes/layout_header.php';
                 </button>
             </form>
         </div>
+
+        <div class="agro-card p-3 p-md-4 mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">Minimum Fee &amp; Referral Commission Rules</h2>
+                    <div class="small text-muted">छोटे काम का न्यूनतम शुल्क और रेफ़रल कमीशन सीमा</div>
+                </div>
+                <a href="referrals.php" class="btn btn-outline-primary btn-sm">Open Referral Ledger</a>
+            </div>
+            <form method="post" action="settings.php">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update_fees_referral">
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Minimum Service Fee (₹)</label>
+                        <input type="number" step="1" min="0" name="min_service_fee" class="form-control form-control-sm agro-num" value="<?= e((string) $feeReferral['min_service_fee']) ?>">
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Min Referral Payout (₹)</label>
+                        <input type="number" step="1" min="0" name="min_referral_payout" class="form-control form-control-sm agro-num" value="<?= e((string) $feeReferral['min_referral_payout']) ?>">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Default Commission Type</label>
+                        <select name="default_referral_commission_type" class="form-select form-select-sm">
+                            <option value="percent" <?= $feeReferral['default_commission_type'] === 'percent' ? 'selected' : '' ?>>Percentage (%)</option>
+                            <option value="fixed" <?= $feeReferral['default_commission_type'] === 'fixed' ? 'selected' : '' ?>>Fixed (₹)</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Default Commission Value</label>
+                        <input type="number" step="0.5" min="0" name="default_referral_commission_value" class="form-control form-control-sm agro-num" value="<?= e((string) $feeReferral['default_commission_value']) ?>">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success btn-sm" <?= $pdo === null ? 'disabled' : '' ?>>
+                    <i class="bi bi-check2-circle me-1"></i>Save Fee &amp; Referral Settings
+                </button>
+            </form>
+        </div>
     </div>
 
     <div class="col-12 col-xl-6">
+        <div class="agro-card p-3 p-md-4 mb-3" id="apk-release">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-0"><i class="bi bi-android2 text-success me-1"></i>Android App (.apk) &amp; Public Business Link</h2>
+                    <div class="small text-muted">Users बिना login किए नीचे दिए लिंक से अपने business का APK download व install कर सकते हैं</div>
+                </div>
+                <span class="badge <?= $appRelease !== null ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis' ?> border">
+                    <?= $appRelease !== null ? ('Published v' . e((string) $appRelease['version_name'])) : 'Not Published' ?>
+                </span>
+            </div>
+
+            <div class="p-2 px-3 rounded bg-light border mb-3">
+                <div class="small fw-semibold text-dark mb-1">Public Business App Download Link:</div>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" id="publicAppShareUrlInput" class="form-control bg-white" value="<?= e($publicAppUrl) ?>" readonly>
+                    <button type="button" id="copyPublicAppUrlBtn" class="btn btn-outline-primary">Copy Link</button>
+                    <button type="button" id="showPublicAppQrBtn" class="btn btn-outline-dark"><i class="bi bi-qr-code"></i> QR</button>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="<?= e($publicAppUrl) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Open Public Page
+                    </a>
+                    <a href="<?= e($waApkUrl) ?>" target="_blank" class="btn btn-outline-success btn-sm">
+                        <i class="bi bi-whatsapp me-1"></i>Share on WhatsApp
+                    </a>
+                    <?php if ($appRelease !== null): ?>
+                        <a href="<?= e($directApkUrl) ?>" class="btn btn-success btn-sm">
+                            <i class="bi bi-download me-1"></i>Download APK (<?= e((string) $appRelease['size_human']) ?>)
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <?php if ($appRelease !== null): ?>
+                <div class="small text-muted mb-3">
+                    Active File: <code><?= e((string) $appRelease['filename']) ?></code> ·
+                    Updated: <?= e((string) $appRelease['uploaded_at']) ?> ·
+                    Downloads: <strong><?= (int) $appRelease['download_count'] ?></strong>
+                </div>
+            <?php endif; ?>
+
+            <form method="post" action="settings.php" enctype="multipart/form-data" class="border-top pt-3 mb-2">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="upload_apk">
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-4">
+                        <label class="form-label small fw-semibold">Version Name</label>
+                        <input type="text" name="version_name" class="form-control form-control-sm" value="<?= e((string) ($appRelease['version_name'] ?? agro_version())) ?>" required>
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small fw-semibold">Version Code</label>
+                        <input type="number" min="1" name="version_code" class="form-control form-control-sm agro-num" value="<?= (int) ($appRelease['version_code'] ?? 10) ?>" required>
+                    </div>
+                    <div class="col-sm-5">
+                        <label class="form-label small fw-semibold">Release Notes</label>
+                        <input type="text" name="release_notes" class="form-control form-control-sm" value="<?= e((string) ($appRelease['release_notes'] ?? 'Latest stability & referral updates')) ?>">
+                    </div>
+                </div>
+                <div class="input-group input-group-sm">
+                    <input type="file" name="apk_file" class="form-control" accept=".apk,application/vnd.android.package-archive" <?= $pdo === null ? 'disabled' : '' ?> required>
+                    <button type="submit" class="btn btn-primary" <?= $pdo === null ? 'disabled' : '' ?>>
+                        <i class="bi bi-cloud-upload me-1"></i>Upload &amp; Publish .apk
+                    </button>
+                </div>
+            </form>
+
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                <?php if ($localApkCandidate !== null): ?>
+                    <form method="post" action="settings.php" class="m-0">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="publish_local_apk">
+                        <input type="hidden" name="version_name" value="<?= e(agro_version()) ?>">
+                        <input type="hidden" name="version_code" value="<?= (int) ($appRelease['version_code'] ?? 10) ?>">
+                        <button type="submit" class="btn btn-outline-success btn-sm" <?= $pdo === null ? 'disabled' : '' ?>>
+                            <i class="bi bi-lightning-charge me-1"></i>Publish Built APK (<?= e($localApkCandidate['variant']) ?> · <?= e(settings_format_bytes((int) $localApkCandidate['size'])) ?>)
+                        </button>
+                    </form>
+                <?php endif; ?>
+                <?php if ($appRelease !== null): ?>
+                    <form method="post" action="settings.php" class="m-0"
+                          data-swal-title="Delete Published APK?"
+                          data-swal-confirm="Published Android APK हटाने पर public download link तब तक काम नहीं करेगा जब तक नया APK upload न हो।"
+                          data-swal-confirm-btn="हाँ, हटाएं">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="delete_apk">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-trash me-1"></i>Remove Published APK
+                        </button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </div>
         <div class="agro-card p-3 p-md-4 mb-3">
             <h2 class="h6 fw-bold mb-3">Profile &amp; Security (Change Password)</h2>
             <form method="post" action="settings.php">
@@ -668,6 +851,43 @@ document.addEventListener('DOMContentLoaded', function () {
             if (confirmRes && confirmRes.isConfirmed) {
                 HTMLFormElement.prototype.submit.call(csvForm);
             }
+        });
+    }
+
+    const publicUrlInput = document.getElementById('publicAppShareUrlInput');
+    const copyPublicBtn = document.getElementById('copyPublicAppUrlBtn');
+    const showQrBtn = document.getElementById('showPublicAppQrBtn');
+    if (copyPublicBtn && publicUrlInput) {
+        copyPublicBtn.addEventListener('click', async function () {
+            try {
+                await navigator.clipboard.writeText(publicUrlInput.value);
+                if (window.AgroSwal) {
+                    window.AgroSwal.toast('success', 'Public App Link कॉपी हो गया!');
+                }
+            } catch (err) {
+                if (window.AgroSwal) {
+                    window.AgroSwal.alert('info', 'Public App Link', publicUrlInput.value);
+                }
+            }
+        });
+    }
+    if (showQrBtn && publicUrlInput) {
+        showQrBtn.addEventListener('click', function () {
+            if (!window.Swal) {
+                return;
+            }
+            window.Swal.fire({
+                title: 'Scan to Download Android App',
+                html: '<div class="d-flex flex-column align-items-center gap-2"><div id="swalApkQrTarget" class="p-2 bg-white border rounded"></div><div class="small text-muted text-break">' + publicUrlInput.value + '</div></div>',
+                confirmButtonText: 'Close',
+                confirmButtonColor: '#15803d',
+                didOpen: function () {
+                    const target = document.getElementById('swalApkQrTarget');
+                    if (target && window.QRCode) {
+                        new window.QRCode(target, { text: publicUrlInput.value, width: 180, height: 180 });
+                    }
+                }
+            });
         });
     }
 });
