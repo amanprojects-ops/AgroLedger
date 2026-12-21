@@ -222,6 +222,82 @@ data class FullReportBundle(
     val customerDue: List<CustomerItem> = emptyList()
 )
 
+data class AppReleaseInfo(
+    val available: Boolean = false,
+    val versionName: String = "",
+    val versionCode: Int = 10,
+    val sizeHuman: String = "",
+    val sha256: String = "",
+    val releaseNotes: String = "",
+    val uploadedAt: String = "",
+    val downloadCount: Int = 0,
+    val publicUrl: String = "",
+    val downloadUrl: String = "",
+    val whatsappUrl: String = "",
+    val localCandidateAvailable: Boolean = false,
+    val localCandidateVariant: String = "",
+    val localCandidateSizeHuman: String = ""
+)
+
+data class FeeReferralSettings(
+    val minServiceFee: Double = 0.0,
+    val minReferralPayout: Double = 0.0,
+    val defaultCommissionType: String = "percent",
+    val defaultCommissionValue: Double = 5.0,
+    val referredByCode: String = ""
+)
+
+data class ReferralPartnerItem(
+    val id: Int,
+    val name: String,
+    val phone: String = "",
+    val referralCode: String = "",
+    val commissionType: String = "percent",
+    val commissionRate: Double = 5.0,
+    val notes: String = "",
+    val isActive: Int = 1,
+    val referralCount: Int = 0,
+    val totalEarned: Double = 0.0,
+    val paidAmount: Double = 0.0,
+    val pendingAmount: Double = 0.0
+)
+
+data class ReferralCommissionItem(
+    val id: Int,
+    val partnerId: Int,
+    val partnerName: String = "",
+    val referralCode: String = "",
+    val commissionType: String = "percent",
+    val customerId: Int? = null,
+    val customerName: String = "",
+    val commissionDate: String = "",
+    val baseAmount: Double = 0.0,
+    val minFeeApplied: Double = 0.0,
+    val commissionRate: Double = 0.0,
+    val commissionAmount: Double = 0.0,
+    val status: String = "pending",
+    val paidDate: String = "",
+    val paymentMode: String = "",
+    val note: String = ""
+)
+
+data class ReferralSummary(
+    val activePartners: Int = 0,
+    val totalPartners: Int = 0,
+    val totalEarned: Double = 0.0,
+    val totalPaid: Double = 0.0,
+    val totalPending: Double = 0.0,
+    val minServiceFee: Double = 0.0,
+    val minReferralPayout: Double = 0.0
+)
+
+data class ReferralBundle(
+    val summary: ReferralSummary = ReferralSummary(),
+    val feeSettings: FeeReferralSettings = FeeReferralSettings(),
+    val partners: List<ReferralPartnerItem> = emptyList(),
+    val commissions: List<ReferralCommissionItem> = emptyList()
+)
+
 data class TenantSettingsBundle(
     val business: BusinessProfile = BusinessProfile(),
     val upiId: String = "",
@@ -230,7 +306,9 @@ data class TenantSettingsBundle(
     val upiIncludeTr: Boolean = false,
     val bighaToKatha: String = "20",
     val kathaToDhur: String = "20",
-    val kathaToDecimal: String = "5"
+    val kathaToDecimal: String = "5",
+    val feeReferral: FeeReferralSettings = FeeReferralSettings(),
+    val appRelease: AppReleaseInfo = AppReleaseInfo()
 )
 
 data class OfflineOperation(
