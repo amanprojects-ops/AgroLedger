@@ -1,10 +1,18 @@
 # AgroLedger Changelog
 
+## [v1.0.1] - 2026-12-21 (Bug Fix / Issue Resolution)
+- bug fix
+
+### Changes since v1.0.0
+- test: update tests/phase9_test.php (2884a7d)
+- feat: update settings.php (2713302)
+- feat: update login.php (7841ab4)
+- feat(core): update includes/services/app_release_service.php (249045d)
+- feat: update app.php (5c59e09)
+
 ## [v1.0.0] - 2026-12-21 (Major Upgrade)
 - Major Upgrade
-
 ### Changes since v0.10.0
-
 ## [v0.10.0] - 2026-12-21 (New Feature)
 - New Feature
 ### Changes since v0.9.1
