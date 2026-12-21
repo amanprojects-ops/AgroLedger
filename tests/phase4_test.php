@@ -117,4 +117,17 @@ assert_p4(!$advDelCross['ok'], 'Cross-tenant advance deletion blocked');
 $advDelOk = advance_delete($pdo, $b1, (int) $adv2['id']);
 assert_p4($advDelOk['ok'] && customer_find($pdo, $b1, $cid)['advance_balance'] === 100.0, 'Unadjusted advance deletes cleanly leaving ₹100 balance');
 
+// 6. Payment & Advance Update CRUD + spot/adjusted protection
+$payUpdOk = payment_update($pdo, $b1, (int) $pay['id'], ['amount' => 350, 'payment_mode' => 'bank', 'note' => 'Updated NEFT']);
+assert_p4($payUpdOk['ok'] && customer_find($pdo, $b1, $cid)['due_amount'] === 50.0, 'Recovery payment updates cleanly and recalculates Due');
+$spotUpdBlocked = payment_update($pdo, $b1, $spotId, ['amount' => 999]);
+assert_p4(!$spotUpdBlocked['ok'], 'Spot payment cannot be updated directly outside work edit');
+
+$advUpdBlocked = advance_update($pdo, $b1, (int) $adv['id'], ['amount' => 600]);
+assert_p4(!$advUpdBlocked['ok'], 'Adjusted advance cannot be edited directly');
+$adv3 = advance_record($pdo, $b1, ['customer_id' => $cid, 'advance_date' => '2026-12-06', 'amount' => 200, 'note' => 'New adv']);
+$adv3Upd = advance_update($pdo, $b1, (int) $adv3['id'], ['amount' => 250, 'note' => 'Corrected adv']);
+assert_p4($adv3Upd['ok'] && customer_find($pdo, $b1, $cid)['advance_balance'] === 350.0, 'Unadjusted advance updates cleanly');
+advance_delete($pdo, $b1, (int) $adv3['id']);
+
 echo 'All AgroLedger Phase 4 accounting tests passed.' . PHP_EOL;
