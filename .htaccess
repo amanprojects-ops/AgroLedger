@@ -2,7 +2,7 @@
 Options -Indexes
 
 # Block direct HTTP access to sensitive files and directories
-<FilesMatch "\.(bat|md|sql|log|ini|sh|yml|yaml|json|lock)$">
+<FilesMatch "\.(bat|md|sql|log|ini|sh|yml|yaml|json|lock|properties|kts|pro)$">
     Require all denied
 </FilesMatch>
 
@@ -14,5 +14,5 @@ Options -Indexes
     RewriteEngine On
     RewriteCond %{HTTP:Authorization} .
     RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-    RewriteRule ^(\.git|\.github|\.vscode|config|database|includes|scripts|storage|tests)/ - [F,L]
+    RewriteRule ^(\.git|\.github|\.vscode|android|config|database|includes|scripts|storage|tests)/ - [F,L]
 </IfModule>
