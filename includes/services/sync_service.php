@@ -13,6 +13,8 @@ require_once __DIR__ . '/expense_service.php';
 require_once __DIR__ . '/payment_service.php';
 require_once __DIR__ . '/settings_service.php';
 require_once __DIR__ . '/payment_link_service.php';
+require_once __DIR__ . '/referral_service.php';
+require_once __DIR__ . '/app_release_service.php';
 
 /**
  * Pull full tenant dataset for Android local offline cache.
@@ -21,9 +23,18 @@ require_once __DIR__ . '/payment_link_service.php';
  */
 function sync_pull_snapshot(PDO $pdo, int $businessId): array
 {
+    $business = settings_get_business_profile($pdo, $businessId);
+    $settings = settings_get_map($pdo, $businessId);
+    $bizCode = (string) ($business['business_code'] ?? '');
+    $bizName = (string) ($business['business_name'] ?? 'AgroLedger');
+    $baseUrl = (string) ($settings['public_base_url'] ?? '');
+    $release = app_release_get_current();
+    $publicUrl = app_release_public_url($bizCode, '', $baseUrl);
+    $directUrl = app_release_direct_apk_url($bizCode, $baseUrl);
+
     return [
         'server_time' => date(DATE_ATOM),
-        'business' => settings_get_business_profile($pdo, $businessId),
+        'business' => $business,
         'kpis' => work_dashboard_kpis($pdo, $businessId),
         'chart_7d' => dashboard_7day_series($pdo, $businessId),
         'work_types' => rate_list_work_types($pdo, $businessId),
@@ -34,8 +45,24 @@ function sync_pull_snapshot(PDO $pdo, int $businessId): array
         'payments' => payment_list($pdo, $businessId, ['limit' => 200]),
         'advances' => advance_list($pdo, $businessId),
         'due_list' => due_list_customers($pdo, $businessId),
-        'settings' => settings_get_map($pdo, $businessId),
+        'settings' => $settings,
         'payment_links' => payment_link_list($pdo, $businessId, 0, 50),
+        'fee_referral' => referral_fee_settings($pdo, $businessId),
+        'referral_partners' => referral_partner_list($pdo, $businessId),
+        'referral_commissions' => referral_commission_list($pdo, $businessId, ['limit' => 200]),
+        'app_release' => [
+            'available' => $release !== null,
+            'version_name' => (string) ($release['version_name'] ?? agro_version()),
+            'version_code' => (int) ($release['version_code'] ?? 10),
+            'size_human' => (string) ($release['size_human'] ?? ''),
+            'sha256' => (string) ($release['sha256'] ?? ''),
+            'release_notes' => (string) ($release['release_notes'] ?? ''),
+            'uploaded_at' => (string) ($release['uploaded_at'] ?? ''),
+            'download_count' => (int) ($release['download_count'] ?? 0),
+            'public_url' => $publicUrl,
+            'download_url' => $directUrl,
+            'whatsapp_url' => app_release_whatsapp_url($bizName, $bizCode, $publicUrl, (string) ($release['version_name'] ?? '')),
+        ],
     ];
 }
 
@@ -71,6 +98,8 @@ function sync_push_batch(PDO $pdo, int $businessId, int $userId, array $operatio
                 (int) ($payload['customer_id'] ?? 0),
                 array_merge($payload, ['user_id' => $userId])
             ),
+            'referral_partner_create' => referral_partner_create($pdo, $businessId, $payload),
+            'referral_commission_create' => referral_commission_create($pdo, $businessId, $payload),
             default => ['ok' => false, 'error' => "Unsupported sync action: {$action}", 'id' => null],
         };
 
