@@ -28,6 +28,7 @@ if ($method === 'GET') {
         'date_from' => trim((string) ($_GET['date_from'] ?? '')),
         'date_to' => trim((string) ($_GET['date_to'] ?? '')),
         'status' => trim((string) ($_GET['status'] ?? '')),
+        'category' => trim((string) ($_GET['category'] ?? '')),
     ];
     json_response(['status' => 'ok', 'works' => work_list($pdo, $businessId, $filters)]);
 }
