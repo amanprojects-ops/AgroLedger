@@ -159,10 +159,37 @@ assert_p9(
     'Public APK link contains business code + ref without secrets'
 );
 
+// Chunked upload tests
+assert_p9(
+    app_release_parse_ini_bytes('8M') === 8388608 && app_release_effective_chunk_bytes() >= 65536,
+    'INI parser and safe chunk size calculator work accurately'
+);
+$badChunk = app_release_store_chunk('../bad', 0, 2, $validApk, false, $tmpDir);
+assert_p9(!$badChunk['ok'], 'Path traversal chunk upload ID rejected');
+
+$chunkDirTest = $tmpDir . DIRECTORY_SEPARATOR . 'chunks';
+$p1File = $tmpDir . DIRECTORY_SEPARATOR . 'p1.bin';
+$p2File = $tmpDir . DIRECTORY_SEPARATOR . 'p2.bin';
+file_put_contents($p1File, "PK\x03\x04" . str_repeat('X', 1500));
+file_put_contents($p2File, str_repeat('Y', 1500));
+$cRes1 = app_release_store_chunk('apk_test_upload_01', 0, 2, $p1File, false, $tmpDir);
+$cRes2 = app_release_store_chunk('apk_test_upload_01', 1, 2, $p2File, false, $tmpDir);
+assert_p9($cRes1['ok'] && $cRes2['ok'], 'APK chunks stored safely in private temp chunk directory');
+
+$finRes = app_release_finalize_chunks('apk_test_upload_01', 2, 'AgroLedger.apk', '1.2.1', 13, 'Chunk upload build', $tmpDir);
+assert_p9(
+    $finRes['ok'] && ($finRes['release']['version_name'] ?? '') === '1.2.1' && (int) ($finRes['release']['file_size'] ?? 0) === 3004,
+    'Multi-chunk APK assembled, validated, and published with exact merged byte length'
+);
+
 app_release_delete($tmpDir);
 assert_p9(app_release_get_current($tmpDir) === null, 'APK release delete cleans up file & metadata');
 @unlink($fakeApk);
 @unlink($validApk);
+@unlink($p1File);
+@unlink($p2File);
+@unlink($chunkDirTest . DIRECTORY_SEPARATOR . '.htaccess');
+@rmdir($chunkDirTest);
 @unlink($tmpDir . DIRECTORY_SEPARATOR . '.htaccess');
 @rmdir($tmpDir);
 
