@@ -306,3 +306,194 @@ function app_release_whatsapp_url(string $businessName, string $businessCode, st
         . "Login Workspace Code: {$businessCode}";
     return 'https://wa.me/?text=' . rawurlencode($msg);
 }
+
+/**
+ * Parse PHP ini size shorthand (e.g. 2M, 8M, 512K) into bytes.
+ */
+function app_release_parse_ini_bytes(string $value): int
+{
+    $raw = trim($value);
+    if ($raw === '' || $raw === '0' || $raw === '-1') {
+        return 0;
+    }
+    $unit = strtolower(substr($raw, -1));
+    $num = (float) $raw;
+    return match ($unit) {
+        'g' => (int) ($num * 1024 * 1024 * 1024),
+        'm' => (int) ($num * 1024 * 1024),
+        'k' => (int) ($num * 1024),
+        default => (int) $num,
+    };
+}
+
+/**
+ * Return a safe chunk size in bytes that stays well below server upload/post limits.
+ */
+function app_release_effective_chunk_bytes(): int
+{
+    $postMax = app_release_parse_ini_bytes((string) ini_get('post_max_size'));
+    $uploadMax = app_release_parse_ini_bytes((string) ini_get('upload_max_filesize'));
+
+    $limits = array_filter([$postMax, $uploadMax], static fn(int $v): bool => $v > 0);
+    $ceiling = empty($limits) ? (2 * 1024 * 1024) : min($limits);
+    $safeCap = (int) floor($ceiling * 0.6);
+
+    return max(65536, min(524288, $safeCap));
+}
+
+/**
+ * Resolve & guard a chunk upload directory under storage/uploads/apk/chunks/.
+ */
+function _app_release_chunk_dir(string $uploadId, ?string $baseDir = null): ?string
+{
+    if (!preg_match('/^[A-Za-z0-9_\-]{8,64}$/', $uploadId)) {
+        return null;
+    }
+    $root = app_release_storage_dir($baseDir) . DIRECTORY_SEPARATOR . 'chunks';
+    if (!is_dir($root)) {
+        @mkdir($root, 0775, true);
+    }
+    $ht = $root . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!is_file($ht)) {
+        @file_put_contents($ht, "Require all denied\n");
+    }
+    return $root . DIRECTORY_SEPARATOR . $uploadId;
+}
+
+/**
+ * Remove a temporary chunk upload directory safely.
+ */
+function _app_release_cleanup_chunk_dir(string $dir): void
+{
+    if (!is_dir($dir)) {
+        return;
+    }
+    foreach (@scandir($dir) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..') {
+            continue;
+        }
+        $p = $dir . DIRECTORY_SEPARATOR . $entry;
+        if (is_file($p)) {
+            @unlink($p);
+        }
+    }
+    @rmdir($dir);
+}
+
+/**
+ * Save a single uploaded APK chunk into private storage.
+ *
+ * @return array{ok:bool,error:?string,chunk_index:int}
+ */
+function app_release_store_chunk(
+    string $uploadId,
+    int $chunkIndex,
+    int $totalChunks,
+    string $sourcePath,
+    bool $isUploadedFile = false,
+    ?string $baseDir = null
+): array {
+    $dir = _app_release_chunk_dir($uploadId, $baseDir);
+    if ($dir === null) {
+        return ['ok' => false, 'error' => 'अमान्य upload ID.', 'chunk_index' => $chunkIndex];
+    }
+    if ($totalChunks < 1 || $totalChunks > 500 || $chunkIndex < 0 || $chunkIndex >= $totalChunks) {
+        return ['ok' => false, 'error' => 'अमान्य APK chunk अनुक्रम।', 'chunk_index' => $chunkIndex];
+    }
+    if (!is_file($sourcePath)) {
+        return ['ok' => false, 'error' => 'APK chunk फ़ाइल प्राप्त नहीं हुई।', 'chunk_index' => $chunkIndex];
+    }
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+        return ['ok' => false, 'error' => 'Chunk storage फ़ोल्डर बनाया नहीं जा सका।', 'chunk_index' => $chunkIndex];
+    }
+
+    $destPath = $dir . DIRECTORY_SEPARATOR . sprintf('%05d.part', $chunkIndex);
+    $saved = $isUploadedFile
+        ? (@move_uploaded_file($sourcePath, $destPath) || @rename($sourcePath, $destPath) || @copy($sourcePath, $destPath))
+        : (@copy($sourcePath, $destPath));
+
+    if (!$saved || !is_file($destPath)) {
+        return ['ok' => false, 'error' => 'APK chunk सहेजा नहीं जा सका।', 'chunk_index' => $chunkIndex];
+    }
+
+    return ['ok' => true, 'error' => null, 'chunk_index' => $chunkIndex];
+}
+
+/**
+ * Assemble all uploaded APK chunks, validate APK magic bytes, and publish release.
+ *
+ * @return array{ok:bool,error:?string,release?:array<string,mixed>}
+ */
+function app_release_finalize_chunks(
+    string $uploadId,
+    int $totalChunks,
+    string $origFilename,
+    string $versionName = '',
+    int $versionCode = 10,
+    string $releaseNotes = '',
+    ?string $baseDir = null
+): array {
+    $dir = _app_release_chunk_dir($uploadId, $baseDir);
+    if ($dir === null || !is_dir($dir)) {
+        return ['ok' => false, 'error' => 'APK upload सत्र नहीं मिला। कृपया दोबारा upload करें।'];
+    }
+    if (strtolower(pathinfo($origFilename, PATHINFO_EXTENSION)) !== 'apk') {
+        _app_release_cleanup_chunk_dir($dir);
+        return ['ok' => false, 'error' => 'केवल .apk फ़ाइलें ही upload की जा सकती हैं।'];
+    }
+    if ($totalChunks < 1 || $totalChunks > 500) {
+        _app_release_cleanup_chunk_dir($dir);
+        return ['ok' => false, 'error' => 'अमान्य chunk संख्या।'];
+    }
+
+    $mergedPath = app_release_storage_dir($baseDir) . DIRECTORY_SEPARATOR . 'tmp_' . $uploadId . '.apk';
+    $out = @fopen($mergedPath, 'wb');
+    if ($out === false) {
+        _app_release_cleanup_chunk_dir($dir);
+        return ['ok' => false, 'error' => 'अस्थायी APK फ़ाइल बनाई नहीं जा सकी।'];
+    }
+
+    $totalBytes = 0;
+    for ($i = 0; $i < $totalChunks; $i++) {
+        $partPath = $dir . DIRECTORY_SEPARATOR . sprintf('%05d.part', $i);
+        if (!is_file($partPath)) {
+            fclose($out);
+            @unlink($mergedPath);
+            _app_release_cleanup_chunk_dir($dir);
+            return ['ok' => false, 'error' => "APK का भाग #{$i} अधूरा है। कृपया दोबारा प्रयास करें।"];
+        }
+        $in = @fopen($partPath, 'rb');
+        if ($in === false) {
+            fclose($out);
+            @unlink($mergedPath);
+            _app_release_cleanup_chunk_dir($dir);
+            return ['ok' => false, 'error' => "APK भाग #{$i} पढ़ा नहीं जा सका।"];
+        }
+        while (!feof($in)) {
+            $buf = fread($in, 65536);
+            if ($buf === false) {
+                break;
+            }
+            $totalBytes += strlen($buf);
+            if ($totalBytes > 157286400) {
+                fclose($in);
+                fclose($out);
+                @unlink($mergedPath);
+                _app_release_cleanup_chunk_dir($dir);
+                return ['ok' => false, 'error' => 'APK फ़ाइल का आकार 150 MB से कम होना चाहिए।'];
+            }
+            fwrite($out, $buf);
+        }
+        fclose($in);
+    }
+    fclose($out);
+
+    _app_release_cleanup_chunk_dir($dir);
+
+    $ver = trim($versionName) !== '' ? trim($versionName) : agro_version();
+    $res = _app_release_store_file($mergedPath, $ver, $versionCode, $releaseNotes, 'uploaded', false, $baseDir);
+    if (is_file($mergedPath)) {
+        @unlink($mergedPath);
+    }
+    return $res;
+}
