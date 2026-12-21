@@ -569,6 +569,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (!parsed || !parsed.data || !parsed.checksum) {
                         previewBox.className = 'small alert alert-danger py-2 px-2 mb-2';
                         previewBox.textContent = 'अमान्य AgroLedger backup JSON संरचना।';
+                        if (window.AgroSwal) {
+                            window.AgroSwal.error('अमान्य AgroLedger backup JSON संरचना।');
+                        }
                         return;
                     }
                     const d = parsed.data;
