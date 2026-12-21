@@ -61,13 +61,64 @@ if (isset($_GET['export_customers']) && $_GET['export_customers'] === 'csv' && $
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
-    if (!verify_csrf($_POST['_csrf_token'] ?? null)) {
+    $isAjaxRequest = (($_GET['ajax'] ?? '') === '1') || (($_POST['ajax'] ?? '') === '1');
+    $contentLen = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if (empty($_POST) && empty($_FILES) && $contentLen > 0) {
+        $maxPost = (string) ini_get('post_max_size');
+        $limitMsg = "फ़ाइल का आकार server की PHP POST सीमा ({$maxPost}) से अधिक है। कृपया chunked upload का उपयोग करें।";
+        if ($isAjaxRequest) {
+            json_response(['status' => 'error', 'message' => $limitMsg], 413);
+        }
+        flash_set('danger', $limitMsg);
+        header('Location: settings.php');
+        exit;
+    }
+
+    $submittedCsrf = $_POST['_csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null);
+    if (!verify_csrf(is_string($submittedCsrf) ? $submittedCsrf : null)) {
+        if ($isAjaxRequest) {
+            json_response(['status' => 'error', 'message' => 'Security token expired. कृपया पेज refresh करके दोबारा प्रयास करें।'], 403);
+        }
         flash_set('danger', 'Security token expired.');
         header('Location: settings.php');
         exit;
     }
 
     $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'upload_apk_chunk') {
+        $uploadId = (string) ($_POST['upload_id'] ?? '');
+        $chunkIndex = (int) ($_POST['chunk_index'] ?? -1);
+        $totalChunks = (int) ($_POST['total_chunks'] ?? 0);
+        $chunkFile = $_FILES['apk_chunk'] ?? null;
+        if (!is_array($chunkFile) || (int) ($chunkFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            json_response(['status' => 'error', 'message' => 'APK chunk upload विफल रहा।'], 422);
+        }
+        $tmpChunk = (string) ($chunkFile['tmp_name'] ?? '');
+        $chunkRes = app_release_store_chunk($uploadId, $chunkIndex, $totalChunks, $tmpChunk, is_uploaded_file($tmpChunk));
+        if (!$chunkRes['ok']) {
+            json_response(['status' => 'error', 'message' => $chunkRes['error']], 422);
+        }
+        json_response(['status' => 'ok', 'chunk_index' => $chunkIndex]);
+    } elseif ($action === 'finalize_apk_chunks') {
+        $uploadId = (string) ($_POST['upload_id'] ?? '');
+        $totalChunks = (int) ($_POST['total_chunks'] ?? 0);
+        $origName = (string) ($_POST['original_filename'] ?? 'app.apk');
+        $ver = trim((string) ($_POST['version_name'] ?? agro_version()));
+        $verCode = max(1, (int) ($_POST['version_code'] ?? 10));
+        $notes = trim((string) ($_POST['release_notes'] ?? ''));
+
+        $res = app_release_finalize_chunks($uploadId, $totalChunks, $origName, $ver, $verCode, $notes);
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        record_audit_log($pdo, $businessId, $userId > 0 ? $userId : null, 'apk_uploaded', (string) ($res['release']['filename'] ?? 'apk'));
+        flash_set('success', 'नया Android .apk सफलतापूर्वक Upload और Publish हो गया!');
+        json_response([
+            'status' => 'ok',
+            'message' => 'नया Android .apk सफलतापूर्वक Upload और Publish हो गया!',
+            'filename' => (string) ($res['release']['filename'] ?? ''),
+        ]);
+    }
     if ($action === 'update_profile') {
         $res = settings_update_business_profile($pdo, $businessId, $_POST);
         flash_set($res['ok'] ? 'success' : 'danger', $res['ok'] ? 'Business profile अपडेट किया गया।' : (string) $res['error']);
@@ -472,25 +523,31 @@ require __DIR__ . '/includes/layout_header.php';
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="settings.php" enctype="multipart/form-data" class="border-top pt-3 mb-2">
+            <form method="post"
+                  action="settings.php"
+                  enctype="multipart/form-data"
+                  id="agroApkUploadForm"
+                  data-chunk-bytes="<?= (int) app_release_effective_chunk_bytes() ?>"
+                  data-csrf="<?= e(csrf_token()) ?>"
+                  class="border-top pt-3 mb-2">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="upload_apk">
                 <div class="row g-2 mb-2">
                     <div class="col-sm-4">
                         <label class="form-label small fw-semibold">Version Name</label>
-                        <input type="text" name="version_name" class="form-control form-control-sm" value="<?= e((string) ($appRelease['version_name'] ?? agro_version())) ?>" required>
+                        <input type="text" name="version_name" id="apkVersionNameInput" class="form-control form-control-sm" value="<?= e((string) ($appRelease['version_name'] ?? agro_version())) ?>" required>
                     </div>
                     <div class="col-sm-3">
                         <label class="form-label small fw-semibold">Version Code</label>
-                        <input type="number" min="1" name="version_code" class="form-control form-control-sm agro-num" value="<?= (int) ($appRelease['version_code'] ?? 10) ?>" required>
+                        <input type="number" min="1" name="version_code" id="apkVersionCodeInput" class="form-control form-control-sm agro-num" value="<?= (int) ($appRelease['version_code'] ?? 10) ?>" required>
                     </div>
                     <div class="col-sm-5">
                         <label class="form-label small fw-semibold">Release Notes</label>
-                        <input type="text" name="release_notes" class="form-control form-control-sm" value="<?= e((string) ($appRelease['release_notes'] ?? 'Latest stability & referral updates')) ?>">
+                        <input type="text" name="release_notes" id="apkReleaseNotesInput" class="form-control form-control-sm" value="<?= e((string) ($appRelease['release_notes'] ?? 'Latest stability & referral updates')) ?>">
                     </div>
                 </div>
                 <div class="input-group input-group-sm">
-                    <input type="file" name="apk_file" class="form-control" accept=".apk,application/vnd.android.package-archive" <?= $pdo === null ? 'disabled' : '' ?> required>
+                    <input type="file" name="apk_file" id="apkFileUploadInput" class="form-control" accept=".apk,application/vnd.android.package-archive" <?= $pdo === null ? 'disabled' : '' ?> required>
                     <button type="submit" class="btn btn-primary" <?= $pdo === null ? 'disabled' : '' ?>>
                         <i class="bi bi-cloud-upload me-1"></i>Upload &amp; Publish .apk
                     </button>
@@ -888,6 +945,126 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 }
             });
+        });
+    }
+
+    const apkForm = document.getElementById('agroApkUploadForm');
+    const apkFileInput = document.getElementById('apkFileUploadInput');
+    if (apkForm && apkFileInput && window.fetch && window.Blob) {
+        apkForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const file = apkFileInput.files && apkFileInput.files[0];
+            if (!file) {
+                if (window.AgroSwal) {
+                    await window.AgroSwal.error('कृपया पहले .apk फ़ाइल चुनें।');
+                }
+                return;
+            }
+            if (!/\.apk$/i.test(file.name)) {
+                if (window.AgroSwal) {
+                    await window.AgroSwal.error('केवल .apk फ़ाइलें ही upload की जा सकती हैं।');
+                }
+                return;
+            }
+
+            const chunkBytes = Math.max(65536, parseInt(apkForm.dataset.chunkBytes || '524288', 10) || 524288);
+            const totalChunks = Math.max(1, Math.ceil(file.size / chunkBytes));
+            const uploadId = 'apk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+            const metaCsrf = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = (metaCsrf && metaCsrf.getAttribute('content')) || apkForm.dataset.csrf || '';
+            const verName = (document.getElementById('apkVersionNameInput')?.value || '').trim();
+            const verCode = (document.getElementById('apkVersionCodeInput')?.value || '10').trim();
+            const relNotes = (document.getElementById('apkReleaseNotesInput')?.value || '').trim();
+
+            if (window.Swal) {
+                window.Swal.fire({
+                    title: 'Uploading APK...',
+                    html: '<div id="apkChunkProgressText" class="small text-muted">Starting chunked upload (' + file.name + ')...</div>',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    showConfirmButton: false,
+                    didOpen: function () {
+                        window.Swal.showLoading();
+                    }
+                });
+            }
+
+            try {
+                for (let idx = 0; idx < totalChunks; idx++) {
+                    const start = idx * chunkBytes;
+                    const end = Math.min(file.size, start + chunkBytes);
+                    const slice = file.slice(start, end);
+                    const fd = new FormData();
+                    fd.append('_csrf_token', csrfToken);
+                    fd.append('action', 'upload_apk_chunk');
+                    fd.append('upload_id', uploadId);
+                    fd.append('chunk_index', String(idx));
+                    fd.append('total_chunks', String(totalChunks));
+                    fd.append('apk_chunk', slice, 'chunk_' + idx + '.part');
+
+                    const res = await fetch('settings.php?ajax=1', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'X-CSRF-Token': csrfToken },
+                        body: fd
+                    });
+                    const payload = await res.json().catch(() => ({}));
+                    if (!res.ok || payload.status !== 'ok') {
+                        throw new Error(payload.message || ('Chunk #' + idx + ' upload failed (' + res.status + ')'));
+                    }
+
+                    const pct = Math.round(((idx + 1) / totalChunks) * 100);
+                    const progEl = document.getElementById('apkChunkProgressText');
+                    if (progEl) {
+                        progEl.textContent = 'Uploading: ' + pct + '% (' + (idx + 1) + ' / ' + totalChunks + ' parts)';
+                    }
+                }
+
+                const finProg = document.getElementById('apkChunkProgressText');
+                if (finProg) {
+                    finProg.textContent = 'Verifying APK signature & publishing...';
+                }
+
+                const finFd = new FormData();
+                finFd.append('_csrf_token', csrfToken);
+                finFd.append('action', 'finalize_apk_chunks');
+                finFd.append('upload_id', uploadId);
+                finFd.append('total_chunks', String(totalChunks));
+                finFd.append('original_filename', file.name);
+                finFd.append('version_name', verName);
+                finFd.append('version_code', verCode);
+                finFd.append('release_notes', relNotes);
+
+                const finRes = await fetch('settings.php?ajax=1', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': csrfToken },
+                    body: finFd
+                });
+                const finPayload = await finRes.json().catch(() => ({}));
+                if (!finRes.ok || finPayload.status !== 'ok') {
+                    throw new Error(finPayload.message || 'APK publish failed.');
+                }
+
+                if (window.Swal) {
+                    await window.Swal.fire({
+                        icon: 'success',
+                        title: 'APK Published!',
+                        text: finPayload.message || 'नया Android APK सफलतापूर्वक प्रकाशित हो गया।',
+                        confirmButtonColor: '#15803d'
+                    });
+                }
+                window.location.href = 'settings.php#apk-release';
+            } catch (err) {
+                if (window.Swal) {
+                    window.Swal.fire({
+                        icon: 'error',
+                        title: 'APK Upload Failed',
+                        text: (err && err.message) ? err.message : 'APK upload विफल रहा।',
+                        confirmButtonColor: '#15803d'
+                    });
+                }
+            }
         });
     }
 });
