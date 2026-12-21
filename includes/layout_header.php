@@ -93,7 +93,14 @@ if ($dbStatus['connected']) {
                 </span>
 
                 <?php if ($authUser): ?>
-                    <form method="post" action="logout.php" class="m-0">
+                    <form method="post"
+                          action="logout.php"
+                          class="m-0"
+                          data-swal-icon="question"
+                          data-swal-color="#dc2626"
+                          data-swal-title="Logout from Workspace?"
+                          data-swal-confirm="क्या आप AgroLedger से लॉगआउट करना चाहते हैं?"
+                          data-swal-confirm-btn="हाँ, Logout करें">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-outline-danger btn-sm">
                             <i class="bi bi-box-arrow-right me-1"></i>Logout
