@@ -212,4 +212,12 @@ $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
 assert_p8(agro_is_https() === true && str_starts_with(payment_link_resolve_base_url(), 'https://agroledger.amanprojects.com'), 'Reverse proxy HTTPS detection generates https:// payment URLs');
 $_SERVER = $origServer;
 
+// 8. Work Type Group Update & Delete/Archive CRUD
+$wtRes = rate_create_work_type($pdo, $b1, 'Temp Harvester', 'Seasonal', 'hourly');
+assert_p8($wtRes['ok'] && $wtRes['id'] > 0, 'Temporary work type group created');
+$wtUpd = rate_update_work_type($pdo, $b1, (int) $wtRes['id'], 'Mini Harvester', 'Updated desc', 'hourly', 1);
+assert_p8($wtUpd['ok'], 'Work type group updated cleanly');
+$wtDel = rate_delete_work_type($pdo, $b1, (int) $wtRes['id']);
+assert_p8($wtDel['ok'] && $wtDel['archived'] === false, 'Unused work type group deleted cleanly');
+
 echo 'All AgroLedger Phase 8 tests passed.' . PHP_EOL;
