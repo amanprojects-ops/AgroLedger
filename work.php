@@ -12,6 +12,7 @@ require_once __DIR__ . '/includes/land_measurement.php';
 require_once __DIR__ . '/includes/services/customer_service.php';
 require_once __DIR__ . '/includes/services/rate_service.php';
 require_once __DIR__ . '/includes/services/work_service.php';
+require_once __DIR__ . '/includes/services/referral_service.php';
 
 $pdo = agro_page_bootstrap();
 $business = current_business();
@@ -87,6 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pdo !== null) {
 
 $customers = $pdo !== null ? customer_list_with_hisab($pdo, $businessId) : [];
 $rates = $pdo !== null ? rate_list_all($pdo, $businessId, true) : default_rate_master();
+$feeCfg = $pdo !== null ? referral_fee_settings($pdo, $businessId) : ['min_service_fee' => 0.0];
+$referralPartners = $pdo !== null ? referral_partner_list($pdo, $businessId, '', true) : [];
 
 $landRates = array_values(array_filter($rates, static fn(array $r): bool => ($r['category'] ?? 'land') === 'land'));
 if (empty($landRates)) {
@@ -135,8 +138,11 @@ require __DIR__ . '/includes/layout_header.php';
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="work.php" id="dailyWorkForm">
+            <form method="post" action="work.php" id="dailyWorkForm" data-min-fee="<?= e((string) ($feeCfg['min_service_fee'] ?? 0)) ?>">
                 <?= csrf_field() ?>
+                <?php if ((float) ($feeCfg['min_service_fee'] ?? 0) > 0): ?>
+                    <input type="hidden" name="apply_min_fee" value="1">
+                <?php endif; ?>
                 <?php if ($editWork): ?>
                     <input type="hidden" name="work_id" value="<?= (int) $editWork['id'] ?>">
                 <?php endif; ?>
@@ -309,7 +315,12 @@ require __DIR__ . '/includes/layout_header.php';
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Expected Amount (₹) *</label>
                         <input type="number" step="0.01" min="0" name="expected_amount" id="workExpectedInput" class="form-control form-control-sm fw-bold agro-num" value="<?= e((string) ($editWork['expected_amount'] ?? '500')) ?>" required>
-                        <div class="form-text">Auto-calculated: <span id="outExpectedAmount" class="fw-semibold text-success">₹500</span></div>
+                        <div class="form-text">
+                            Auto: <span id="outExpectedAmount" class="fw-semibold text-success">₹500</span>
+                            <?php if ((float) ($feeCfg['min_service_fee'] ?? 0) > 0): ?>
+                                · Min Fee: <strong>₹<?= e((string) $feeCfg['min_service_fee']) ?></strong>
+                            <?php endif; ?>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Paid Amount (₹)</label>
@@ -320,6 +331,22 @@ require __DIR__ . '/includes/layout_header.php';
                         <input type="text" id="workDuePreview" class="form-control form-control-sm bg-light text-danger fw-bold agro-num" value="₹<?= e((string) ($editWork['due_amount'] ?? '500')) ?>" readonly>
                     </div>
                 </div>
+
+                <?php if (!$editWork && !empty($referralPartners)): ?>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Referral Partner (Optional Commission)</label>
+                            <select name="referral_partner_id" class="form-select form-select-sm">
+                                <option value="">-- Direct Work (No Referral) --</option>
+                                <?php foreach ($referralPartners as $rp): ?>
+                                    <option value="<?= (int) $rp['id'] ?>">
+                                        <?= e((string) $rp['name']) ?> (<?= e((string) $rp['referral_code']) ?> · <?= e((string) $rp['commission_rate']) ?><?= $rp['commission_type'] === 'percent' ? '%' : '₹' ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <div class="mb-4">
                     <label class="form-label small fw-semibold">Additional Note</label>
