@@ -99,3 +99,88 @@ function record_audit_log(?PDO $pdo, ?int $businessId, ?int $userId, string $act
         // Do not fail auth/user flow if audit table is missing or unavailable.
     }
 }
+
+/**
+ * Load optional API client secret from environment or gitignored config/secrets.php.
+ */
+function agro_api_secret(): string
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $envSecret = trim((string) (getenv('AGRO_API_SECRET') ?: ''));
+    if ($envSecret !== '' && $envSecret !== 'replace-with-64-char-hex-secret') {
+        $cached = $envSecret;
+        return $cached;
+    }
+
+    $secretFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'secrets.php';
+    if (is_file($secretFile)) {
+        $loaded = require $secretFile;
+        if (is_array($loaded) && !empty($loaded['api_secret']) && is_string($loaded['api_secret'])) {
+            $val = trim($loaded['api_secret']);
+            if ($val !== '' && $val !== 'replace-with-64-char-hex-secret') {
+                $cached = $val;
+                return $cached;
+            }
+        }
+    }
+
+    $cached = '';
+    return $cached;
+}
+
+/**
+ * Extract X-Agro-Client-Token header portably across Apache, CGI/FastCGI, and CLI tests.
+ */
+function api_get_client_secret_header(?string $headerVal = null): string
+{
+    if ($headerVal !== null && trim($headerVal) !== '') {
+        return trim($headerVal);
+    }
+
+    if (!empty($_SERVER['HTTP_X_AGRO_CLIENT_TOKEN']) && is_string($_SERVER['HTTP_X_AGRO_CLIENT_TOKEN'])) {
+        return trim($_SERVER['HTTP_X_AGRO_CLIENT_TOKEN']);
+    }
+
+    if (function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        if (is_array($headers)) {
+            foreach ($headers as $k => $v) {
+                if (strtolower((string) $k) === 'x-agro-client-token' && is_string($v) && trim($v) !== '') {
+                    return trim($v);
+                }
+            }
+        }
+    }
+
+    return '';
+}
+
+/**
+ * Verify hidden client secret token when configured on the server.
+ */
+function api_verify_client_secret(?string $headerVal = null): bool
+{
+    $expected = agro_api_secret();
+    if ($expected === '') {
+        return true;
+    }
+    $provided = api_get_client_secret_header($headerVal);
+    if ($provided === '') {
+        return false;
+    }
+    return hash_equals($expected, $provided);
+}
+
+/**
+ * Enforce hidden client secret header on API requests when configured.
+ */
+function api_require_client_secret(): void
+{
+    if (!api_verify_client_secret()) {
+        json_response(['status' => 'error', 'message' => 'Forbidden'], 403);
+    }
+}
