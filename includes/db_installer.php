@@ -205,6 +205,55 @@ function agro_ensure_schema_upgrades(PDO $pdo): void
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
     }
+
+    if (!agro_table_exists($pdo, 'referral_partners') && agro_table_exists($pdo, 'businesses')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `referral_partners` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `business_id` BIGINT UNSIGNED NOT NULL,
+              `name` VARCHAR(120) NOT NULL,
+              `phone` VARCHAR(20) DEFAULT NULL,
+              `referral_code` VARCHAR(40) NOT NULL,
+              `commission_type` ENUM('percent', 'fixed') NOT NULL DEFAULT 'percent',
+              `commission_rate` DECIMAL(10,2) NOT NULL DEFAULT 5.00,
+              `notes` TEXT DEFAULT NULL,
+              `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uk_ref_partner_code` (`business_id`, `referral_code`),
+              CONSTRAINT `fk_ref_partner_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    if (!agro_table_exists($pdo, 'referral_commissions') && agro_table_exists($pdo, 'referral_partners')) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `referral_commissions` (
+              `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `business_id` BIGINT UNSIGNED NOT NULL,
+              `partner_id` BIGINT UNSIGNED NOT NULL,
+              `customer_id` BIGINT UNSIGNED DEFAULT NULL,
+              `work_record_id` BIGINT UNSIGNED DEFAULT NULL,
+              `commission_date` DATE NOT NULL,
+              `base_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `min_fee_applied` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `commission_rate` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `commission_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `status` ENUM('pending', 'paid', 'cancelled') NOT NULL DEFAULT 'pending',
+              `paid_date` DATE DEFAULT NULL,
+              `payment_mode` ENUM('cash', 'upi', 'bank', 'other') NOT NULL DEFAULT 'cash',
+              `note` VARCHAR(255) DEFAULT NULL,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_ref_comm_business_partner` (`business_id`, `partner_id`),
+              CONSTRAINT `fk_ref_comm_business` FOREIGN KEY (`business_id`) REFERENCES `businesses` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_ref_comm_partner` FOREIGN KEY (`partner_id`) REFERENCES `referral_partners` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_ref_comm_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL,
+              CONSTRAINT `fk_ref_comm_work` FOREIGN KEY (`work_record_id`) REFERENCES `work_records` (`id`) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
 }
 
 /**
