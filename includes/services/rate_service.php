@@ -130,6 +130,81 @@ function rate_create_work_type(PDO $pdo, int $businessId, string $machineName, s
 }
 
 /**
+ * Update an existing machine / service group belonging to the tenant.
+ *
+ * @return array{ok:bool,error:?string}
+ */
+function rate_update_work_type(
+    PDO $pdo,
+    int $businessId,
+    int $typeId,
+    string $machineName,
+    string $description = '',
+    string $category = 'land',
+    int $isActive = 1
+): array {
+    $name = trim($machineName);
+    if ($typeId <= 0 || $name === '') {
+        return ['ok' => false, 'error' => 'Machine / Work Group का नाम जरूरी है।'];
+    }
+
+    $chk = $pdo->prepare('SELECT id FROM work_types WHERE business_id = ? AND id = ? LIMIT 1');
+    $chk->execute([$businessId, $typeId]);
+    if (!$chk->fetchColumn()) {
+        return ['ok' => false, 'error' => 'Work type group not found.'];
+    }
+
+    $allowedCats = array_keys(work_category_catalog());
+    $cleanCat = in_array($category, $allowedCats, true) ? $category : 'land';
+
+    if (agro_table_has_column($pdo, 'work_types', 'category')) {
+        $stmt = $pdo->prepare(
+            'UPDATE work_types SET machine_name = ?, category = ?, description = ?, is_active = ? WHERE business_id = ? AND id = ?'
+        );
+        $stmt->execute([$name, $cleanCat, trim($description) ?: null, $isActive ? 1 : 0, $businessId, $typeId]);
+    } else {
+        $stmt = $pdo->prepare(
+            'UPDATE work_types SET machine_name = ?, description = ?, is_active = ? WHERE business_id = ? AND id = ?'
+        );
+        $stmt->execute([$name, trim($description) ?: null, $isActive ? 1 : 0, $businessId, $typeId]);
+    }
+
+    return ['ok' => true, 'error' => null];
+}
+
+/**
+ * Delete or archive a machine / service group (archives if linked work records exist).
+ *
+ * @return array{ok:bool,error:?string,archived:bool}
+ */
+function rate_delete_work_type(PDO $pdo, int $businessId, int $typeId): array
+{
+    $chk = $pdo->prepare('SELECT id FROM work_types WHERE business_id = ? AND id = ? LIMIT 1');
+    $chk->execute([$businessId, $typeId]);
+    if (!$chk->fetchColumn()) {
+        return ['ok' => false, 'error' => 'Work type group not found.', 'archived' => false];
+    }
+
+    $refStmt = $pdo->prepare(
+        'SELECT COUNT(*) FROM work_records w
+         INNER JOIN work_rates r ON r.id = w.work_rate_id AND r.business_id = w.business_id
+         WHERE w.business_id = ? AND r.work_type_id = ?'
+    );
+    $refStmt->execute([$businessId, $typeId]);
+    $hasWorkRefs = (int) $refStmt->fetchColumn() > 0;
+
+    if ($hasWorkRefs) {
+        $pdo->prepare('UPDATE work_types SET is_active = 0 WHERE business_id = ? AND id = ?')->execute([$businessId, $typeId]);
+        $pdo->prepare('UPDATE work_rates SET is_active = 0 WHERE business_id = ? AND work_type_id = ?')->execute([$businessId, $typeId]);
+        return ['ok' => true, 'error' => null, 'archived' => true];
+    }
+
+    $pdo->prepare('DELETE FROM work_rates WHERE business_id = ? AND work_type_id = ?')->execute([$businessId, $typeId]);
+    $pdo->prepare('DELETE FROM work_types WHERE business_id = ? AND id = ?')->execute([$businessId, $typeId]);
+    return ['ok' => true, 'error' => null, 'archived' => false];
+}
+
+/**
  * Create a new rate entry under an existing work_type belonging to the tenant.
  *
  * @return array{ok:bool,error:?string,id:?int}
@@ -245,6 +320,15 @@ function rate_seed_trolley_product_presets(PDO $pdo, int $businessId): array
             'rates' => [
                 ['name' => 'थ्रेसर मशीन (Thresher)', 'unit' => 'Hour', 'rate' => 800.0],
                 ['name' => 'सिंचाई पंप (Water Pump)', 'unit' => 'Hour', 'rate' => 250.0],
+            ],
+        ],
+        [
+            'machine' => 'Custom & Contract Work',
+            'category' => 'custom',
+            'description' => 'Field leveling, medbandi, and fixed contract services',
+            'rates' => [
+                ['name' => 'खेत समतलीकरण / मेड़बंदी', 'unit' => 'Fixed', 'rate' => 500.0],
+                ['name' => 'तय ठेका काम (Fixed Contract)', 'unit' => 'Fixed', 'rate' => 0.0],
             ],
         ],
     ];
