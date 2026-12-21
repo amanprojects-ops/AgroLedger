@@ -10,6 +10,8 @@ require_once dirname(__DIR__) . '/db_installer.php';
 require_once dirname(__DIR__) . '/land_measurement.php';
 require_once __DIR__ . '/customer_service.php';
 require_once __DIR__ . '/rate_service.php';
+require_once __DIR__ . '/settings_service.php';
+require_once __DIR__ . '/referral_service.php';
 
 /**
  * Normalize work category into supported values.
@@ -229,6 +231,7 @@ function _work_prepare_fields(PDO $pdo, int $businessId, array $input, ?array $e
         if ($totalKatha <= 0 && $expectedAmount <= 0) {
             return ['ok' => false, 'error' => 'खेत का क्षेत्रफल (कट्ठा/बीघा/धुर) या Expected Amount दर्ज करें।'];
         }
+        $hasExplicitExpected = isset($input['expected_amount']) && $input['expected_amount'] !== '';
     } else {
         if ($workSummary === '') {
             return ['ok' => false, 'error' => 'कृपया काम या सामान/प्रोडक्ट का नाम चुनें या लिखें।'];
@@ -265,13 +268,23 @@ function _work_prepare_fields(PDO $pdo, int $businessId, array $input, ?array $e
         }
 
         $ratePerKatha = $unitRate;
-        $expectedAmount = isset($input['expected_amount']) && $input['expected_amount'] !== ''
+        $hasExplicitExpected = isset($input['expected_amount']) && $input['expected_amount'] !== '';
+        $expectedAmount = $hasExplicitExpected
             ? max(0.0, round((float) $input['expected_amount'], 2))
             : round($quantity * $unitRate, 2);
 
         if ($expectedAmount <= 0) {
             return ['ok' => false, 'error' => 'कृपया मात्रा/रेट या Expected Amount (> 0) दर्ज करें।'];
         }
+    }
+
+    $feeCfg = referral_fee_settings($pdo, $businessId);
+    $minServiceFee = (float) ($feeCfg['min_service_fee'] ?? 0.0);
+    $minFeeApplied = 0.0;
+    $applyMinFee = !empty($input['apply_min_fee']) || !$hasExplicitExpected;
+    if ($minServiceFee > 0 && $applyMinFee && $expectedAmount > 0 && $expectedAmount < $minServiceFee) {
+        $expectedAmount = $minServiceFee;
+        $minFeeApplied = $minServiceFee;
     }
 
     $paidAmount = max(0.0, round((float) ($input['paid_amount'] ?? ($existing['paid_amount'] ?? 0)), 2));
@@ -297,6 +310,7 @@ function _work_prepare_fields(PDO $pdo, int $businessId, array $input, ?array $e
             'unit_label' => $unitLabel,
             'unit_rate' => $unitRate,
             'expected_amount' => $expectedAmount,
+            'min_fee_applied' => $minFeeApplied,
             'paid_amount' => $paidAmount,
             'due_amount' => $dueAmount,
             'note' => $note,
@@ -394,8 +408,29 @@ function work_create(PDO $pdo, int $businessId, ?int $userId, array $input): arr
 
         work_sync_spot_payment($pdo, $businessId, $d['customer_id'], $workId, $d['work_date'], $d['paid_amount'], $d['work_summary']);
 
+        $partnerId = (int) ($input['referral_partner_id'] ?? 0);
+        if ($partnerId > 0) {
+            $commRes = referral_commission_create($pdo, $businessId, [
+                'partner_id' => $partnerId,
+                'customer_id' => $d['customer_id'],
+                'work_record_id' => $workId,
+                'commission_date' => $d['work_date'],
+                'base_amount' => $d['expected_amount'],
+                'note' => 'Work #' . $workId . ': ' . $d['work_summary'],
+            ]);
+            if (!$commRes['ok']) {
+                throw new RuntimeException((string) ($commRes['error'] ?? 'Could not record referral commission.'));
+            }
+        }
+
         $pdo->commit();
-        return ['ok' => true, 'error' => null, 'id' => $workId];
+        return [
+            'ok' => true,
+            'error' => null,
+            'id' => $workId,
+            'expected_amount' => $d['expected_amount'],
+            'min_fee_applied' => $d['min_fee_applied'],
+        ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
