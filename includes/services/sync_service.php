@@ -23,6 +23,7 @@ function sync_pull_snapshot(PDO $pdo, int $businessId): array
 {
     return [
         'server_time' => date(DATE_ATOM),
+        'business' => settings_get_business_profile($pdo, $businessId),
         'kpis' => work_dashboard_kpis($pdo, $businessId),
         'chart_7d' => dashboard_7day_series($pdo, $businessId),
         'work_types' => rate_list_work_types($pdo, $businessId),
