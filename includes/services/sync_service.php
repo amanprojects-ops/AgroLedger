@@ -15,6 +15,7 @@ require_once __DIR__ . '/settings_service.php';
 require_once __DIR__ . '/payment_link_service.php';
 require_once __DIR__ . '/referral_service.php';
 require_once __DIR__ . '/app_release_service.php';
+require_once __DIR__ . '/platform_admin_service.php';
 
 /**
  * Pull full tenant dataset for Android local offline cache.
@@ -31,6 +32,7 @@ function sync_pull_snapshot(PDO $pdo, int $businessId): array
     $release = app_release_get_current();
     $publicUrl = app_release_public_url($bizCode, '', $baseUrl);
     $directUrl = app_release_direct_apk_url($bizCode, $baseUrl);
+    $gw = platform_gateway_get($pdo, false);
 
     return [
         'server_time' => date(DATE_ATOM),
@@ -50,6 +52,15 @@ function sync_pull_snapshot(PDO $pdo, int $businessId): array
         'fee_referral' => referral_fee_settings($pdo, $businessId),
         'referral_partners' => referral_partner_list($pdo, $businessId),
         'referral_commissions' => referral_commission_list($pdo, $businessId, ['limit' => 200]),
+        'features' => tenant_effective_features($pdo, $businessId),
+        'payment_gateway' => [
+            'enabled' => !empty($gw['is_enabled']),
+            'provider' => (string) ($gw['provider'] ?? ''),
+            'display_name' => (string) ($gw['display_name'] ?? ''),
+            'mode' => (string) ($gw['mode'] ?? 'test'),
+            'currency' => (string) ($gw['currency'] ?? 'INR'),
+            'checkout_url' => (string) ($gw['checkout_url'] ?? ''),
+        ],
         'app_release' => [
             'available' => $release !== null,
             'version_name' => (string) ($release['version_name'] ?? agro_version()),
