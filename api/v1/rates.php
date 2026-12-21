@@ -23,6 +23,11 @@ if ($method === 'GET') {
 $input = api_json_input();
 
 if ($method === 'POST') {
+    if (($input['action'] ?? '') === 'seed_presets') {
+        $res = rate_seed_trolley_product_presets($pdo, $businessId);
+        json_response(['status' => 'ok', 'added' => $res['added']]);
+    }
+
     if (($input['type'] ?? '') === 'work_type') {
         $res = rate_create_work_type(
             $pdo,
@@ -53,6 +58,22 @@ if ($method === 'POST') {
 
 if ($method === 'PUT' || $method === 'PATCH') {
     $id = (int) ($input['id'] ?? ($_GET['id'] ?? 0));
+    if (($input['type'] ?? '') === 'work_type') {
+        $res = rate_update_work_type(
+            $pdo,
+            $businessId,
+            $id,
+            (string) ($input['machine_name'] ?? ''),
+            (string) ($input['description'] ?? ''),
+            (string) ($input['category'] ?? 'land'),
+            isset($input['is_active']) ? (int) $input['is_active'] : 1
+        );
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 422);
+        }
+        json_response(['status' => 'ok']);
+    }
+
     $res = rate_update(
         $pdo,
         $businessId,
@@ -64,6 +85,24 @@ if ($method === 'PUT' || $method === 'PATCH') {
     );
     if (!$res['ok']) {
         json_response(['status' => 'error', 'message' => $res['error']], 422);
+    }
+    json_response(['status' => 'ok']);
+}
+
+if ($method === 'DELETE') {
+    $id = (int) ($input['id'] ?? ($_GET['id'] ?? 0));
+    $delType = (string) ($input['type'] ?? ($_GET['type'] ?? 'rate'));
+    if ($delType === 'work_type') {
+        $res = rate_delete_work_type($pdo, $businessId, $id);
+        if (!$res['ok']) {
+            json_response(['status' => 'error', 'message' => $res['error']], 404);
+        }
+        json_response(['status' => 'ok', 'archived' => $res['archived']]);
+    }
+
+    $res = rate_delete($pdo, $businessId, $id);
+    if (!$res['ok']) {
+        json_response(['status' => 'error', 'message' => $res['error']], 404);
     }
     json_response(['status' => 'ok']);
 }
