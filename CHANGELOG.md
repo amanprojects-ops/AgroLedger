@@ -1,8 +1,12 @@
 # AgroLedger Changelog
 
+## [v1.0.0] - 2026-12-21 (Major Upgrade)
+- Major Upgrade
+
+### Changes since v0.10.0
+
 ## [v0.10.0] - 2026-12-21 (New Feature)
 - New Feature
-
 ### Changes since v0.9.1
 - test: add tests/phase9_test.php (6c0c58c)
 - feat: add referrals.php (c89f2a6)
@@ -106,7 +110,6 @@
 - feat(api): update api/v1/auth/login.php (af8aba8)
 - chore(security): update .htaccess (649a40c)
 - chore(git): update .gitignore (dcce786)
-
 ## [v0.9.1] - 2026-12-18 (Bug Fix / Issue Resolution)
 - Bug Fix / Issue Resolution
 ### Changes since v0.9.0
