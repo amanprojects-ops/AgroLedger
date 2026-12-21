@@ -41,7 +41,11 @@ $renderSidebarContent = static function () use ($navItems, $activePage, $busines
         <?php endforeach; ?>
     </nav>
 
-    <div class="agro-sidebar-footer">
+    <div class="agro-sidebar-footer d-flex flex-column gap-2">
+        <a href="app.php?code=<?= rawurlencode((string) $business['code']) ?>" target="_blank" class="btn btn-sm btn-success-subtle text-success border border-success-subtle w-100 text-start d-flex align-items-center justify-content-between">
+            <span><i class="bi bi-android2 me-1"></i>Android App (.apk)</span>
+            <i class="bi bi-download small"></i>
+        </a>
         <a href="api/v1/health.php" target="_blank" class="btn btn-sm btn-light border w-100 text-start d-flex align-items-center justify-content-between">
             <span><i class="bi bi-braces me-1 text-success"></i>REST API Health</span>
             <i class="bi bi-box-arrow-up-right small text-muted"></i>
